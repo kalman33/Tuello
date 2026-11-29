@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Tuello Playground</title>
+    <meta name="description" content="A safe demo shop to try Tuello: mock HTTP requests, record and replay tests, track elements and view JSON." />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      // Applied before first paint so the "release" switch never flashes.
+      try {
+        if (localStorage.getItem('playground-release') === '2') document.documentElement.dataset.release = '2';
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div class="notice" role="note"><strong>Tuello Playground</strong> — a fake shop built to try the <a href="https://chromewebstore.google.com/search/tuello">Tuello</a> Chrome extension. Nothing here is real, nothing is sold.</div>
+
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Lumen Store home"> <span class="brand-mark" aria-hidden="true">◐</span> Lumen Store </a>
+      <nav aria-label="Main">
+        <a href="#products">Products</a>
+        <a href="#team">Team</a>
+        <a href="#newsletter">Newsletter</a>
+        <a href="#checkout" class="cart-link" id="cart-link"> Cart <span class="badge" id="cart-count" aria-label="items in cart">0</span> </a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <h1 id="hero-title">Light for every room</h1>
+        <p class="hero-sub" id="hero-promo">Free shipping on orders over <strong>$50</strong>.</p>
+        <a class="btn btn-primary" href="#products" id="shop-now" data-track="hero-cta">Shop now</a>
+      </section>
+
+      <section id="products" class="section" aria-labelledby="products-title">
+        <div class="section-head">
+          <h2 id="products-title">Products</h2>
+          <div class="section-tools">
+            <label class="search">
+              <span class="visually-hidden">Filter products</span>
+              <input type="search" id="product-filter" placeholder="Filter products…" autocomplete="off" />
+            </label>
+            <a class="link-subtle" href="https://dummyjson.com/products/1" target="_blank" rel="noopener">View raw JSON ↗</a>
+          </div>
+        </div>
+        <p class="status" id="products-status" role="status">Loading products…</p>
+        <ul class="product-grid" id="product-grid" aria-live="polite"></ul>
+      </section>
+
+      <section id="team" class="section" aria-labelledby="team-title">
+        <h2 id="team-title">Meet the team</h2>
+        <p class="muted">Loaded with <code>XMLHttpRequest</code>, the products above with <code>fetch</code>.</p>
+        <p class="status" id="team-status" role="status">Loading team…</p>
+        <ul class="team-grid" id="team-grid"></ul>
+      </section>
+
+      <section id="checkout" class="section checkout" aria-labelledby="checkout-title">
+        <div class="cart-panel">
+          <h2 id="checkout-title">Your cart</h2>
+          <p class="muted" id="cart-empty">Your cart is empty. Add a product to get started.</p>
+          <ul class="cart-list" id="cart-list"></ul>
+          <p class="cart-total" id="cart-total-row" hidden>Total <strong id="cart-total">$0.00</strong></p>
+        </div>
+
+        <form class="checkout-form" id="checkout-form" novalidate aria-labelledby="form-title">
+          <h3 id="form-title">Checkout</h3>
+
+          <div class="field">
+            <label for="name">Full name</label>
+            <input id="name" name="name" required autocomplete="name" data-error="name-error" />
+            <div id="name-error" class="error-msg"><span role="img" aria-label="Error">⚠</span> Enter your full name.</div>
+          </div>
+
+          <div class="field">
+            <label for="email">Email</label>
+            <span id="email-hint" class="hint">Format: you@example.com</span>
+            <input id="email" name="email" type="email" required autocomplete="email" aria-describedby="email-hint" data-error="email-error" />
+            <div id="email-error" class="error-msg"><span role="img" aria-label="Error">⚠</span> Enter an email address in the format you@example.com.</div>
+          </div>
+
+          <div class="field">
+            <label for="address">Street address</label>
+            <input id="address" name="address" required autocomplete="street-address" data-error="address-error" />
+            <div id="address-error" class="error-msg"><span role="img" aria-label="Error">⚠</span> Enter your street address.</div>
+          </div>
+
+          <div class="field">
+            <label for="shipping">Shipping</label>
+            <select id="shipping" name="shipping" autocomplete="off">
+              <option value="standard">Standard (3–5 days)</option>
+              <option value="express">Express (24 h)</option>
+            </select>
+          </div>
+
+          <label class="check"> <input type="checkbox" id="gift" name="gift" /> This is a gift </label>
+
+          <p class="form-message" id="form-message" role="status"></p>
+          <button class="btn btn-primary" type="submit" id="place-order">Place order</button>
+        </form>
+      </section>
+
+      <section id="newsletter" class="section" aria-labelledby="newsletter-title">
+        <h2 id="newsletter-title">Newsletter</h2>
+        <p class="muted">This block lives in an <code>&lt;iframe&gt;</code>.</p>
+        <iframe class="newsletter-frame" src="iframe.html" title="Newsletter sign-up"></iframe>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <fieldset class="demo-controls">
+        <legend>Demo controls</legend>
+        <label class="check">
+          <input type="checkbox" id="release-toggle" />
+          Simulate release v2 <span class="muted">(subtle UI changes, to show visual regression on replay)</span>
+        </label>
+      </fieldset>
+      <p class="muted">Data from <a href="https://dummyjson.com">dummyjson.com</a>. Made to demo Tuello.</p>
+    </footer>
+
+    <dialog id="order-dialog" aria-labelledby="order-dialog-title">
+      <h2 id="order-dialog-title">Order confirmed</h2>
+      <p id="order-dialog-body"></p>
+      <form method="dialog"><button class="btn btn-primary" id="order-dialog-close">Close</button></form>
+    </dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>

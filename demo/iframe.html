@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Newsletter</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 1.25rem;
+        background: light-dark(#ffffff, #1f2026);
+        color: light-dark(#1d1d1f, #ececf1);
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: end;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        font-weight: 600;
+        flex: 1 1 14rem;
+      }
+      input {
+        font: inherit;
+        padding: 0.55rem 0.75rem;
+        border: 1px solid light-dark(#e3e1dc, #33353d);
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        padding: 0.6rem 1.1rem;
+        border: 0;
+        border-radius: 8px;
+        background: light-dark(#3949ab, #8c9eff);
+        color: light-dark(#fff, #10123a);
+        cursor: pointer;
+      }
+      p {
+        margin: 0.75rem 0 0;
+        color: light-dark(#5c5f66, #a3a6ad);
+      }
+    </style>
+  </head>
+  <body>
+    <form id="newsletter-form">
+      <label
+        >Email for our newsletter
+        <input type="email" name="email" id="newsletter-email" required autocomplete="email" placeholder="you@example.com" />
+      </label>
+      <button type="submit" id="newsletter-submit">Subscribe</button>
+    </form>
+    <p id="newsletter-msg" role="status">One email a month. No spam (and no real emails — this is a demo).</p>
+    <script>
+      document.getElementById('newsletter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = e.target.email.value;
+        document.getElementById('newsletter-msg').textContent = `Subscribed ${email} — see you next month!`;
+        e.target.reset();
+      });
+    </script>
+  </body>
+</html>
