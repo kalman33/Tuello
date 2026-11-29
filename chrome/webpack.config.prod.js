@@ -41,6 +41,7 @@ module.exports = {
           from: './chrome/manifest.json',
           to: '.'
         },
+        { from: './chrome/_locales', to: './_locales' },
         {
           from: './chrome/assets/logos/*',
           to: './assets/logos/[name][ext]'

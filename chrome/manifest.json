@@ -1,7 +1,8 @@
 {
   "name": "Tuello",
   "version": "1.2.48.0",
-  "description": "Intercept and modify HTTP Requests, Track ressources, search elements and record and replay user's browser actions",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
   },

@@ -1,0 +1,136 @@
+# Fiche Chrome Web Store — Tuello
+
+Tout ce qu'il faut pour mettre à jour la fiche dans la
+[console développeur](https://chrome.google.com/webstore/devconsole).
+
+## 1. Visuels
+
+```bash
+node store-assets/generate.mjs
+```
+
+Génère dans `store-assets/out/{en,fr}/` :
+
+| Fichier                                            | Emplacement dans la console                                      |
+| -------------------------------------------------- | ---------------------------------------------------------------- |
+| `screenshot-1.png` … `screenshot-5.png` (1280×800) | Store listing → Screenshots (jusqu'à 5)                          |
+| `promo-small-440x280.png`                          | Small promo tile                                                 |
+| `promo-marquee-1400x560.png`                       | Marquee promo tile (utilisée si Google met l'extension en avant) |
+
+Les captures sont construites à partir de `img/*.jpg`. Pour de meilleures images, refaire les captures
+brutes (1280×800, même nom de fichier) avec l'extension ouverte sur le
+[Tuello Playground](https://kalman33.github.io/Tuello/), puis relancer le script.
+
+Les visuels FR se chargent dans la fiche localisée « Français » (console → Store listing → langue).
+
+## 2. Résumé (manifest)
+
+Défini dans `chrome/_locales/{en,fr}/messages.json` (132 caractères max), publié avec la prochaine version :
+
+- **EN** : Mock API responses, intercept XHR/fetch, record & replay browser tests with visual regression, track elements and format JSON.
+- **FR** : Mockez vos API (XHR/fetch), enregistrez et rejouez vos tests avec comparaison visuelle, suivez les éléments et formatez le JSON.
+
+## 3. Description détaillée — EN
+
+```text
+Tuello is a free toolkit for front-end developers and QA engineers: mock APIs, record and replay test scenarios with visual regression, and inspect what your pages send — right from Chrome, no setup, no backend changes.
+
+▶ Try it now on the Tuello Playground, a demo shop made for testing: https://kalman33.github.io/Tuello/
+
+🔄 MOCK HTTP REQUESTS
+• Intercept XHR and fetch requests in real time
+• Record real API responses, edit the JSON, replay them instantly
+• Several mocks for the same URL, chosen by request body
+• Profiles to switch between mock configurations
+• Export your mocks as a JavaScript library to ship offline or demo versions of your app
+
+🎬 RECORD & REPLAY TEST SCENARIOS
+• Record clicks, inputs, navigation and scrolling — iframes included
+• Locate elements by label or by image, not only by CSS selector
+• Add screenshots and comments to document your scenarios
+• Replay with visual comparison to catch UI regressions
+• HTTP mocks synchronized during replay for consistent results
+
+📡 TRACK ANALYTICS & RESOURCES
+• Watch HTTP requests and their payload (analytics tags, tracking calls…)
+• Track HTML tags, attributes (aria-*, data-*) or text as you navigate
+• Regular expressions supported
+
+🔍 SEARCH ELEMENTS
+• CSS selectors or XPath, with highlighting and match count
+• Display any attribute next to matching elements
+
+📋 JSON TOOLS
+• Formatter with precise error location, JSON5 support
+• Interactive JSON viewer for API responses
+
+✨ AND MORE
+• Guided tours for each feature • Dark mode • English & French
+• Full import/export of your configuration
+• Your mocks and recordings are stored locally in your browser
+
+Open source: https://github.com/kalman33/Tuello
+```
+
+## 4. Description détaillée — FR
+
+```text
+Tuello est une boîte à outils gratuite pour les développeurs front et les testeurs QA : mockez vos API, enregistrez et rejouez vos scénarios de test avec comparaison visuelle, et inspectez ce que vos pages envoient — directement dans Chrome, sans installation ni modification du backend.
+
+▶ Essayez-le sur le Tuello Playground, une boutique de démo faite pour tester : https://kalman33.github.io/Tuello/
+
+🔄 MOCKS HTTP
+• Interceptez les requêtes XHR et fetch en temps réel
+• Enregistrez les vraies réponses, modifiez le JSON, rejouez instantanément
+• Plusieurs mocks pour une même URL, choisis selon le body de la requête
+• Profils pour basculer entre plusieurs configurations de mocks
+• Exportez vos mocks en librairie JavaScript pour livrer des versions démo ou hors ligne
+
+🎬 ENREGISTREMENT ET REJEU DE SCÉNARIOS
+• Enregistrez clics, saisies, navigation et scroll — iframes comprises
+• Ciblez les éléments par libellé ou par image, pas seulement par sélecteur CSS
+• Ajoutez captures d'écran et commentaires pour documenter vos scénarios
+• Rejouez avec comparaison visuelle pour détecter les régressions d'interface
+• Mocks HTTP synchronisés pendant le rejeu pour des résultats reproductibles
+
+📡 SUIVI DES TAGS ET RESSOURCES
+• Surveillez les requêtes HTTP et leur contenu (tags analytics, appels de tracking…)
+• Suivez balises, attributs (aria-*, data-*) ou textes au fil de la navigation
+• Expressions régulières supportées
+
+🔍 RECHERCHE D'ÉLÉMENTS
+• Sélecteurs CSS ou XPath, avec surlignage et nombre de résultats
+• Affichez n'importe quel attribut à côté des éléments trouvés
+
+📋 OUTILS JSON
+• Formateur avec localisation précise des erreurs, support JSON5
+• Visualiseur JSON interactif des réponses d'API
+
+✨ ET AUSSI
+• Visites guidées pour chaque fonctionnalité • Mode sombre • Anglais et français
+• Import/export complet de votre configuration
+• Vos mocks et enregistrements restent stockés localement dans votre navigateur
+
+Open source : https://github.com/kalman33/Tuello
+```
+
+## 5. Autres champs de la console
+
+- **Catégorie** : Developer Tools
+- **Site web officiel** : https://github.com/kalman33/Tuello
+- **URL d'assistance** : https://github.com/kalman33/Tuello/issues
+
+## 6. Vidéo YouTube (60–90 s) — storyboard
+
+À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
+
+| Temps   | Image                                                                                                                          | Texte à l'écran                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| 0–5 s   | Logo Tuello sur le fond bleu                                                                                                   | « Mock APIs. Replay tests. Catch regressions. » |
+| 5–25 s  | Enregistrement des requêtes, édition d'un prix dans le JSON, rechargement → prix modifié ; puis réponse 500 → message d'erreur | « Mock any API in two clicks »                  |
+| 25–50 s | Enregistrement d'un parcours (filtre, ajout au panier, checkout), puis rejeu automatique                                       | « Record & replay your scenarios »              |
+| 50–65 s | Case « release v2 » cochée, rejeu → écran de comparaison avec les différences                                                  | « Catch visual regressions »                    |
+| 65–75 s | Clic « Add to cart » → tag analytics détecté                                                                                   | « Check your analytics tags »                   |
+| 75–85 s | Logo + « Free on the Chrome Web Store »                                                                                        | —                                               |
+
+Pas de voix nécessaire : musique libre de droits + textes à l'écran suffisent (vidéo souvent regardée sans le son).

@@ -39,6 +39,7 @@ module.exports = {
         { from: './chrome/assets/tags.css', to: '.' },
         { from: './node_modules/simptip/simptip.min.css', to: '.' },
         { from: './chrome/manifest.json', to: '.' },
+        { from: './chrome/_locales', to: './_locales' },
         { from: './chrome/assets/logos/*', to: './assets/logos/[name][ext]' }
       ]
     }),

@@ -1,0 +1,6 @@
+{
+  "extDescription": {
+    "message": "Mock API responses, intercept XHR/fetch, record & replay browser tests with visual regression, track elements and format JSON.",
+    "description": "Chrome Web Store summary (max 132 characters)."
+  }
+}
