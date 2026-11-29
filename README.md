@@ -2,6 +2,8 @@
 
 Tuello is a comprehensive Chrome extension designed for web developers, QA engineers, and testers. It provides a powerful suite of tools to interact with, analyze, and test the websites you visit.
 
+🧪 **Try it safely on the [Tuello Playground](https://kalman33.github.io/Tuello/)** — a fake demo shop made to test every Tuello feature.
+
 Core Features
 
 🔄 HTTP Request Interception & Mocking
