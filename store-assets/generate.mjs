@@ -107,23 +107,28 @@ function slideHtml(s, t) {
 }
 
 const promo = {
-  en: 'Mock APIs · Record & replay tests · Visual regression',
-  fr: 'Mocks d’API · Enregistrement & rejeu · Régression visuelle'
+  en: { features: ['API mocks', 'Record & replay', 'Visual reports', 'Mosaic', 'Element search'], audience: 'For front-end devs & QA teams' },
+  fr: { features: ['Mocks d’API', 'Enregistrement & rejeu', 'Rapports visuels', 'Mosaïque', 'Recherche d’éléments'], audience: 'Pour les devs front et les équipes de recette' }
 };
 
 function tileHtml(lang, w, h) {
   const big = w > 1000;
+  const { features, audience } = promo[lang];
+  const chips = features.map((f) => `<span class="chip">${f}</span>`).join('');
   return `<!doctype html><meta charset="utf-8"><style>${css}
-    body { display: flex; ${big ? 'gap: 56px; padding: 0 96px;' : 'flex-direction: column; justify-content: center; gap: 14px; padding: 0 32px;'} align-items: ${big ? 'center' : 'flex-start'}; }
-    .brand { font-size: ${big ? 64 : 34}px; }
-    .brand img { width: ${big ? 140 : 72}px; height: ${big ? 140 : 72}px; }
-    p { font-size: ${big ? 30 : 17}px; color: #dbe8ee; line-height: 1.35; font-weight: 600; }
-    ${big ? '.text { display: grid; gap: 22px; } .tag { font-size: 22px; justify-self: start; }' : ''}
+    body { display: flex; align-items: center; ${big ? 'gap: 64px; padding: 0 90px;' : 'flex-direction: column; justify-content: center; align-items: flex-start; gap: 16px; padding: 0 26px;'} }
+    .brand { font-size: ${big ? 64 : 30}px; }
+    .brand img { width: ${big ? 150 : 56}px; height: ${big ? 150 : 56}px; }
+    .chips { display: flex; flex-wrap: wrap; gap: ${big ? 12 : 7}px; }
+    .chip { padding: ${big ? '9px 18px' : '4px 10px'}; border-radius: 999px; font-size: ${big ? 24 : 14}px; font-weight: 600;
+      color: #fff; background: rgb(255 255 255 / .12); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); }
+    .text { display: grid; gap: 26px; }
+    .tag { font-size: 22px; justify-self: start; }
   </style>
   ${
     big
-      ? `<div class="brand"><img src="${logo}" alt=""></div><div class="text"><div class="brand">TUELLO</div><p>${promo[lang]}</p><span class="tag">${lang === 'fr' ? 'Pour devs front & QA' : 'For front-end devs & QA'}</span></div>`
-      : `<div class="brand"><img src="${logo}" alt="">TUELLO</div><p>${promo[lang].split(' · ').join('<br>')}</p>`
+      ? `<div class="brand"><img src="${logo}" alt=""></div><div class="text"><div class="brand">TUELLO</div><div class="chips">${chips}</div><span class="tag">${audience}</span></div>`
+      : `<div class="brand"><img src="${logo}" alt="">TUELLO</div><div class="chips">${chips}</div>`
   }`;
 }
 

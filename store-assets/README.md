@@ -85,7 +85,7 @@ Open source: https://github.com/kalman33/Tuello
 ## 4. Description détaillée — FR
 
 ```text
-Tuello est une boîte à outils gratuite pour les développeurs front et les testeurs QA : mockez vos API, enregistrez et rejouez vos scénarios de test avec comparaison visuelle, partagez des rapports HTML, et inspectez ce que vos pages envoient — directement dans Chrome, sans installation ni modification du backend.
+Tuello est une boîte à outils gratuite pour les développeurs front et les équipes de recette : mockez vos API, enregistrez et rejouez vos scénarios de test avec comparaison visuelle, partagez des rapports HTML, et inspectez ce que vos pages envoient — directement dans Chrome, sans installation ni modification du backend.
 
 ▶ Essayez-le sur le Tuello Playground, une boutique de démo faite pour tester : https://kalman33.github.io/Tuello/
 
