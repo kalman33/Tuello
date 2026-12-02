@@ -17,9 +17,9 @@ Génère dans `store-assets/out/{en,fr}/` :
 | `promo-small-440x280.png`                          | Small promo tile                                                 |
 | `promo-marquee-1400x560.png`                       | Marquee promo tile (utilisée si Google met l'extension en avant) |
 
-Les captures sont construites à partir de `img/*.jpg`. Pour de meilleures images, refaire les captures
-brutes (1280×800, même nom de fichier) avec l'extension ouverte sur le
-[Tuello Playground](https://kalman33.github.io/Tuello/), puis relancer le script.
+Les captures sont construites à partir de `img/store-1-mocks.png` … `img/store-5-inspect.png`, prises sur le
+[Tuello Playground](https://kalman33.github.io/Tuello/) avec le panneau Tuello ouvert. Pour la mosaïque, importer
+`store-assets/mosaic-demo.json` (sites de démo publics). Après une nouvelle capture, relancer le script.
 
 Les visuels FR se chargent dans la fiche localisée « Français » (console → Store listing → langue).
 
@@ -33,7 +33,7 @@ Défini dans `chrome/_locales/{en,fr}/messages.json` (132 caractères max), publ
 ## 3. Description détaillée — EN
 
 ```text
-Tuello is a free toolkit for front-end developers and QA engineers: mock APIs, record and replay test scenarios with visual regression, and inspect what your pages send — right from Chrome, no setup, no backend changes.
+Tuello is a free toolkit for front-end developers and QA engineers: mock APIs, record and replay test scenarios with visual regression, share HTML test reports, and inspect what your pages send — right from Chrome, no setup, no backend changes.
 
 ▶ Try it now on the Tuello Playground, a demo shop made for testing: https://kalman33.github.io/Tuello/
 
@@ -51,13 +51,23 @@ Tuello is a free toolkit for front-end developers and QA engineers: mock APIs, r
 • Replay with visual comparison to catch UI regressions
 • HTTP mocks synchronized during replay for consistent results
 
+📊 SHAREABLE TEST REPORTS
+• One self-contained HTML report per session
+• Recorded actions, HTTP requests (headers, bodies), console logs
+• Visual comparison side by side: reference, actual, difference
+
+🧩 MOSAIC: ALL YOUR ENVIRONMENTS AT A GLANCE
+• Your sites as visual tiles, grouped by category and section
+• Import your browser bookmarks in one click, pin your favorites
+• Attach a scenario to a site: it plays automatically when the site opens
+
 📡 TRACK ANALYTICS & RESOURCES
 • Watch HTTP requests and their payload (analytics tags, tracking calls…)
 • Track HTML tags, attributes (aria-*, data-*) or text as you navigate
 • Regular expressions supported
 
 🔍 SEARCH ELEMENTS
-• CSS selectors or XPath, with highlighting and match count
+• By tag, attribute, text or CSS selector, with highlighting and match count
 • Display any attribute next to matching elements
 
 📋 JSON TOOLS
@@ -75,7 +85,7 @@ Open source: https://github.com/kalman33/Tuello
 ## 4. Description détaillée — FR
 
 ```text
-Tuello est une boîte à outils gratuite pour les développeurs front et les testeurs QA : mockez vos API, enregistrez et rejouez vos scénarios de test avec comparaison visuelle, et inspectez ce que vos pages envoient — directement dans Chrome, sans installation ni modification du backend.
+Tuello est une boîte à outils gratuite pour les développeurs front et les testeurs QA : mockez vos API, enregistrez et rejouez vos scénarios de test avec comparaison visuelle, partagez des rapports HTML, et inspectez ce que vos pages envoient — directement dans Chrome, sans installation ni modification du backend.
 
 ▶ Essayez-le sur le Tuello Playground, une boutique de démo faite pour tester : https://kalman33.github.io/Tuello/
 
@@ -93,13 +103,23 @@ Tuello est une boîte à outils gratuite pour les développeurs front et les tes
 • Rejouez avec comparaison visuelle pour détecter les régressions d'interface
 • Mocks HTTP synchronisés pendant le rejeu pour des résultats reproductibles
 
+📊 RAPPORTS DE TEST À PARTAGER
+• Un rapport HTML autonome par session
+• Actions enregistrées, requêtes HTTP (headers, corps), logs console
+• Comparaison visuelle côte à côte : référence, capture réelle, différence
+
+🧩 MOSAÏQUE : TOUS VOS ENVIRONNEMENTS D'UN COUP D'ŒIL
+• Vos sites en tuiles visuelles, par catégorie et section
+• Import de vos favoris en un clic, épinglage de vos sites préférés
+• Associez un scénario à un site : il se joue automatiquement à l'ouverture
+
 📡 SUIVI DES TAGS ET RESSOURCES
 • Surveillez les requêtes HTTP et leur contenu (tags analytics, appels de tracking…)
 • Suivez balises, attributs (aria-*, data-*) ou textes au fil de la navigation
 • Expressions régulières supportées
 
 🔍 RECHERCHE D'ÉLÉMENTS
-• Sélecteurs CSS ou XPath, avec surlignage et nombre de résultats
+• Par balise, attribut, texte ou sélecteur CSS, avec surlignage et nombre de résultats
 • Affichez n'importe quel attribut à côté des éléments trouvés
 
 📋 OUTILS JSON

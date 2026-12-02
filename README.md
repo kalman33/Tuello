@@ -30,7 +30,7 @@ Core Features
 
 🔍 HTML Element Search & Highlighting
 
-- Search for elements using CSS selectors or XPath expressions
+- Search for elements by tag, attribute, text or CSS selector
 - Highlight matching elements directly on the page
 - Display custom attributes (class, id, text content, etc.)
 - Real-time element counting and navigation

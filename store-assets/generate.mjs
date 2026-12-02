@@ -3,7 +3,7 @@
 // Pour refaire une capture, remplacer le fichier dans img/ (même nom, 1280×800) et relancer.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -17,29 +17,30 @@ const logo = pathToFileURL(join(root, 'chrome/assets/logos/tuello-128x128.png'))
 
 const slides = [
   {
-    file: 'Tuello-recorder.jpg',
-    en: { tag: 'HTTP mocks', title: 'Mock any API in two clicks', points: ['Record real XHR & fetch responses', 'Edit the JSON, replay it instantly', 'Different mocks per request body'] },
-    fr: { tag: 'Mocks HTTP', title: 'Mockez n’importe quelle API en 2 clics', points: ['Enregistrez les vraies réponses XHR et fetch', 'Modifiez le JSON, rejouez instantanément', 'Des mocks différents selon le body'] }
+    file: 'store-1-mocks.png',
+    en: { tag: 'HTTP mocks', title: 'Mock any API in two clicks', points: ['Record real XHR & fetch responses', 'Edit the JSON, the page updates instantly', 'Different mocks per request body'] },
+    fr: { tag: 'Mocks HTTP', title: 'Mockez n’importe quelle API en 2 clics', points: ['Enregistrez les vraies réponses XHR et fetch', 'Modifiez le JSON, la page suit instantanément', 'Des mocks différents selon le body'] }
   },
   {
-    file: 'Tuello-replay.jpg',
-    en: { tag: 'Record & replay', title: 'Replay your test scenarios', points: ['Clicks, inputs, scroll and iframes', 'Visual comparison catches UI regressions', 'HTTP mocks synced during replay'] },
-    fr: { tag: 'Enregistrer & rejouer', title: 'Rejouez vos scénarios de test', points: ['Clics, saisies, scroll et iframes', 'La comparaison visuelle détecte les régressions', 'Mocks HTTP synchronisés pendant le rejeu'] }
+    file: 'store-2-replay.png',
+    en: { tag: 'Record & replay', title: 'Record once, replay forever', points: ['Clicks, inputs, scroll and iframes', 'HTTP mocks synced during replay', 'Visual comparison catches UI regressions'] },
+    fr: { tag: 'Enregistrer & rejouer', title: 'Enregistrez une fois, rejouez à l’infini', points: ['Clics, saisies, scroll et iframes', 'Mocks HTTP synchronisés pendant le rejeu', 'La comparaison visuelle détecte les régressions'] }
   },
   {
-    file: 'Tuello-tracking.jpg',
-    en: { tag: 'Tracking', title: 'Check your analytics tags', points: ['Watch HTTP requests and their payload', 'Track tags, attributes or text', 'Regular expressions supported'] },
-    fr: { tag: 'Suivi', title: 'Vérifiez vos tags analytics', points: ['Surveillez les requêtes HTTP et leur contenu', 'Suivez balises, attributs ou textes', 'Expressions régulières supportées'] }
+    file: 'store-3-report.png',
+    layout: 'side',
+    en: { tag: 'Reports', title: 'Shareable test reports', points: ['Actions, HTTP requests and console logs', 'Visual comparison: reference, actual, diff', 'One self-contained HTML file'] },
+    fr: { tag: 'Rapports', title: 'Des rapports de test à partager', points: ['Actions, requêtes HTTP et logs console', 'Comparaison visuelle : référence, réel, différence', 'Un seul fichier HTML autonome'] }
   },
   {
-    file: 'Tuello-search-elements.jpg',
-    en: { tag: 'Search', title: 'Find any element on the page', points: ['CSS selectors or XPath', 'Highlight and count matches', 'Display any attribute, like aria-label'] },
-    fr: { tag: 'Recherche', title: 'Trouvez n’importe quel élément', points: ['Sélecteurs CSS ou XPath', 'Surlignage et comptage des résultats', 'Affichez un attribut, comme aria-label'] }
+    file: 'store-4-mosaic.png',
+    en: { tag: 'Mosaic', title: 'All your environments at a glance', points: ['Sites as visual tiles, by category', 'Import your bookmarks in one click', 'Auto-play a scenario when a site opens'] },
+    fr: { tag: 'Mosaïque', title: 'Tous vos environnements d’un coup d’œil', points: ['Vos sites en tuiles, par catégorie', 'Import de vos favoris en un clic', 'Un scénario joué à l’ouverture du site'] }
   },
   {
-    file: 'Tuello-json-formater.jpg',
-    en: { tag: 'JSON tools', title: 'Format & validate JSON', points: ['Beautify with precise error location', 'Interactive JSON viewer for API streams', 'JSON5 support'] },
-    fr: { tag: 'Outils JSON', title: 'Formatez et validez le JSON', points: ['Mise en forme avec erreurs localisées', 'Visualiseur JSON interactif des flux API', 'Support du JSON5'] }
+    file: 'store-5-inspect.png',
+    en: { tag: 'Search', title: 'Find any element on the page', points: ['By tag, attribute, text or CSS selector', 'Highlighted live as the page changes', 'Show any attribute value, like an id'] },
+    fr: { tag: 'Recherche', title: 'Trouvez n’importe quel élément', points: ['Par balise, attribut, texte ou sélecteur CSS', 'Surlignés en direct quand la page change', 'Affichez la valeur d’un attribut, comme un id'] }
   }
 ];
 
@@ -58,16 +59,19 @@ const css = `
 `;
 
 function slideHtml(s, t) {
-  return `<!doctype html><meta charset="utf-8"><style>${css}
-    body { display: grid; grid-template-columns: 430px 1fr; gap: 48px; align-items: center; padding: 0 56px 0 64px; }
-    .brand { font-size: 22px; margin-bottom: 40px; }
+  // Capture en hauteur : texte à gauche, image à droite sur toute la hauteur
+  if (s.layout === 'side') {
+    return `<!doctype html><meta charset="utf-8"><style>${css}
+    body { display: grid; grid-template-columns: 1fr auto; gap: 56px; align-items: center; padding: 40px 72px 0 64px; }
+    .brand { font-size: 22px; margin-bottom: 36px; }
     .tag { font-size: 17px; }
-    h1 { font-size: 46px; line-height: 1.1; margin: 20px 0 30px; letter-spacing: -.01em; text-wrap: balance; }
-    ul { list-style: none; padding: 0; display: grid; gap: 16px; font-size: 21px; line-height: 1.35; color: #dbe8ee; }
+    h1 { font-size: 48px; line-height: 1.1; margin: 18px 0 30px; letter-spacing: -.01em; text-wrap: balance; }
+    ul { list-style: none; padding: 0; display: grid; gap: 14px; font-size: 22px; line-height: 1.35; color: #dbe8ee; }
     li { display: flex; gap: 12px; }
     li::before { content: "✓"; color: #e89b3f; font-weight: 800; }
-    .shot { border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .08); background: #fff; }
-    .shot img { display: block; width: 100%; }
+    .shot { align-self: end; }
+    .shot img { display: block; height: 740px; border-radius: 14px 14px 0 0;
+      box-shadow: 0 30px 80px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .1); }
   </style>
   <div>
     <div class="brand"><img src="${logo}" alt="">TUELLO</div>
@@ -75,6 +79,30 @@ function slideHtml(s, t) {
     <h1>${t.title}</h1>
     <ul>${t.points.map((p) => `<li>${p}</li>`).join('')}</ul>
   </div>
+  <div class="shot"><img src="${img(s.file)}" alt=""></div>`;
+  }
+  return `<!doctype html><meta charset="utf-8"><style>${css}
+    body { display: flex; flex-direction: column; gap: 26px; padding: 40px 56px 0; }
+    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+    .brand { font-size: 18px; margin-bottom: 14px; }
+    .brand img { width: 36px; height: 36px; }
+    .tag { font-size: 15px; }
+    h1 { font-size: 42px; line-height: 1.1; margin-top: 12px; letter-spacing: -.01em; text-wrap: balance; max-width: 640px; }
+    ul { list-style: none; padding: 0; display: grid; gap: 8px; font-size: 19px; line-height: 1.3; color: #dbe8ee; flex: none; }
+    li { display: flex; gap: 10px; white-space: nowrap; }
+    li::before { content: "✓"; color: #e89b3f; font-weight: 800; }
+    .shot { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+    .shot img { display: block; max-width: 100%; max-height: 100%; border-radius: 14px 14px 0 0;
+      box-shadow: 0 30px 80px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .1); }
+  </style>
+  <header>
+    <div>
+      <div class="brand"><img src="${logo}" alt="">TUELLO</div>
+      <span class="tag">${t.tag}</span>
+      <h1>${t.title}</h1>
+    </div>
+    <ul>${t.points.map((p) => `<li>${p}</li>`).join('')}</ul>
+  </header>
   <div class="shot"><img src="${img(s.file)}" alt=""></div>`;
 }
 
@@ -113,7 +141,11 @@ function render(html, file, w, h) {
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
 for (const lang of ['en', 'fr']) {
-  slides.forEach((s, i) => render(slideHtml(s, s[lang]), `${lang}/screenshot-${i + 1}.png`, 1280, 800));
+  slides.forEach((s, i) => {
+    // Capture pas encore prise : on la saute plutôt que de générer une image vide
+    if (!existsSync(join(root, 'img', s.file))) return console.log('…', `img/${s.file} manquante, ignorée`);
+    render(slideHtml(s, s[lang]), `${lang}/screenshot-${i + 1}.png`, 1280, 800);
+  });
   render(tileHtml(lang, 440, 280), `${lang}/promo-small-440x280.png`, 440, 280);
   render(tileHtml(lang, 1400, 560), `${lang}/promo-marquee-1400x560.png`, 1400, 560);
 }

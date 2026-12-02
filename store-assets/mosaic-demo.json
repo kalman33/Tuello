@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "openOnStartup": false,
+  "urls": [
+    { "id": "demo-root-1", "url": "https://kalman33.github.io/Tuello/", "title": "Tuello Playground", "order": 0, "pinned": true },
+    { "id": "demo-root-2", "url": "https://github.com/kalman33/Tuello", "title": "Tuello on GitHub", "order": 1 }
+  ],
+  "categories": [
+    {
+      "id": "demo-cat-shops",
+      "name": "Demo shops",
+      "order": 0,
+      "urls": [
+        { "id": "demo-shop-1", "url": "https://kalman33.github.io/Tuello/#products", "title": "Lumen Store — products", "order": 0, "group": "Lumen Store" },
+        { "id": "demo-shop-2", "url": "https://kalman33.github.io/Tuello/#checkout", "title": "Lumen Store — checkout", "order": 1, "group": "Lumen Store" },
+        { "id": "demo-shop-3", "url": "https://www.saucedemo.com/", "title": "Sauce Demo", "order": 2 },
+        { "id": "demo-shop-4", "url": "https://demo.playwright.dev/todomvc/", "title": "TodoMVC", "order": 3 }
+      ]
+    },
+    {
+      "id": "demo-cat-qa",
+      "name": "QA sandboxes",
+      "order": 1,
+      "urls": [
+        { "id": "demo-qa-1", "url": "https://the-internet.herokuapp.com/", "title": "The Internet", "order": 0 },
+        { "id": "demo-qa-2", "url": "https://demoqa.com/", "title": "DEMOQA", "order": 1 }
+      ]
+    },
+    {
+      "id": "demo-cat-api",
+      "name": "Mock APIs",
+      "order": 2,
+      "urls": [
+        { "id": "demo-api-1", "url": "https://dummyjson.com/", "title": "DummyJSON", "order": 0 },
+        { "id": "demo-api-2", "url": "https://jsonplaceholder.typicode.com/", "title": "JSONPlaceholder", "order": 1 },
+        { "id": "demo-api-3", "url": "https://httpbin.org/", "title": "httpbin", "order": 2 }
+      ]
+    }
+  ]
+}
