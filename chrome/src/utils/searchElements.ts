@@ -84,7 +84,9 @@ const i18n: Record<string, Record<string, string>> = {
     'mmn.search.copied': 'Copié'
   }
 };
-let currentLang = 'fr';
+/** Même langue par défaut que le panneau (ConfigurationService) tant qu'aucune n'est choisie */
+const DEFAULT_LANG = 'en';
+let currentLang = DEFAULT_LANG;
 
 function translate(key: string): string {
   return i18n[currentLang]?.[key] || i18n['en'][key];
@@ -119,7 +121,7 @@ export function initSearchElementsSync() {
       // Relance complète : l'attributeFilter du MutationObserver dépend des noms recherchés
       activateSearchElements();
     } else if (changes['language']) {
-      currentLang = (changes['language'].newValue as string) || 'fr';
+      currentLang = (changes['language'].newValue as string) || DEFAULT_LANG;
       lastBadgeCount = -1;
       searchAndDisplay();
     } else if (changes['searchElementsHideCount']) {
@@ -145,7 +147,7 @@ export function activateSearchElements() {
   // Récupère la langue configurée et les attributs recherchés (à surveiller)
   chrome.storage.local.get(['language', 'tuelloElements', 'searchElementsHideCount'], (result: Record<string, any>) => {
     if (!isActive) return;
-    currentLang = result['language'] || 'fr';
+    currentLang = result['language'] || DEFAULT_LANG;
     hideCount = !!result['searchElementsHideCount'];
     startMutationObserver(result['tuelloElements']);
     searchAndDisplay();
