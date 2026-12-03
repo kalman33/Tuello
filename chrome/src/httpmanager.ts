@@ -106,6 +106,8 @@ interface ConsoleLogMessage {
   level: 'log' | 'warn' | 'error' | 'info';
   message: string;
   timestamp: number;
+  // Pile d'appels (erreurs et avertissements) : celle de l'Error logguée, sinon celle de l'appel console
+  stack?: string;
 }
 
 const INTERCEPTOR_NAMES = {
@@ -1655,8 +1657,17 @@ let consoleFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const CONSOLE_FLUSH_DELAY_MS = 500;
 const CONSOLE_MAX_BUFFER = 20;
 
+// Plafond par pile : jusqu'à 300 logs par session sont conservés dans le stockage et le rapport
+const CONSOLE_STACK_MAX_LENGTH = 4000;
+// Frame de pile : "    at fn (url:l:c)" (Chromium) ou "fn@url:l:c" (Firefox/Safari)
+const STACK_FRAME_PATTERN = /^\s*at\s|^\S*@\S+:\d+(?::\d+)?$/;
+
+const isErrorLike = (value: unknown): value is Error => value instanceof Error || (typeof value === 'object' && value !== null && typeof (value as Error).stack === 'string' && typeof (value as Error).message === 'string');
+
 const stringifyConsoleArg = (arg: unknown): string => {
   if (typeof arg === 'string') return arg;
+  // JSON.stringify d'une Error donne "{}" : console.error(err) perdait tout son contenu
+  if (isErrorLike(arg)) return `${arg.name || 'Error'}: ${arg.message}`;
   try {
     return JSON.stringify(arg);
   } catch {
@@ -1678,9 +1689,31 @@ const flushConsoleBuffer = (): void => {
   consoleLogBuffer = [];
 };
 
-const pushConsoleEntry = (level: ConsoleLogMessage['level'], message: string): void => {
+/** Pile bornée, sans la ligne d'en-tête "Error: message" (déjà portée par le message). */
+const normalizeStack = (stack: unknown): string | undefined => {
+  if (typeof stack !== 'string' || !stack.trim()) return undefined;
+  const frames = stack
+    .split('\n')
+    .filter((line) => STACK_FRAME_PATTERN.test(line))
+    .join('\n');
+  const text = frames || stack;
+  return text.length > CONSOLE_STACK_MAX_LENGTH ? `${text.slice(0, CONSOLE_STACK_MAX_LENGTH)}\n…` : text;
+};
+
+/**
+ * Pile de l'appel console courant, sans les frames de Tuello (surcharge console) : le
+ * haut de la pile est alors le code de la page qui a appelé console.error/warn.
+ */
+const captureCallSiteStack = (): string | undefined => {
+  const stack = new Error().stack;
+  if (!stack) return undefined;
+  const frames = stack.split('\n').filter((line) => STACK_FRAME_PATTERN.test(line) && !line.includes('httpmanager.js'));
+  return normalizeStack(frames.join('\n'));
+};
+
+const pushConsoleEntry = (level: ConsoleLogMessage['level'], message: string, stack?: string): void => {
   if (!consoleLogActivated) return;
-  consoleLogBuffer.push({ level, message, timestamp: Date.now() });
+  consoleLogBuffer.push(stack ? { level, message, timestamp: Date.now(), stack } : { level, message, timestamp: Date.now() });
   if (consoleLogBuffer.length >= CONSOLE_MAX_BUFFER) {
     flushConsoleBuffer();
     return;
@@ -1704,7 +1737,14 @@ const pushConsoleEntry = (level: ConsoleLogMessage['level'], message: string): v
     // d'apps loguent leurs erreurs via console.error, une exception ici casserait leur
     // gestion d'erreur (ex : String() sur un Object.create(null) lève un TypeError).
     try {
-      pushConsoleEntry(level, args.map(stringifyConsoleArg).join(' '));
+      // Pile pour les erreurs et avertissements : celle de l'Error passée en argument
+      // (Angular ErrorHandler : console.error('ERROR', err)), sinon celle de l'appel
+      let stack: string | undefined;
+      if (level === 'error' || level === 'warn') {
+        const error = args.find(isErrorLike);
+        stack = error ? normalizeStack(error.stack) : captureCallSiteStack();
+      }
+      pushConsoleEntry(level, args.map(stringifyConsoleArg).join(' '), stack);
     } catch {
       // capture best-effort
     }
@@ -1728,14 +1768,14 @@ window.addEventListener(
       return;
     }
     const location = event.filename ? ` (${event.filename}:${event.lineno}:${event.colno})` : '';
-    pushConsoleEntry('error', `${event.message}${location}`);
+    pushConsoleEntry('error', `${event.message}${location}`, isErrorLike(event.error) ? normalizeStack(event.error.stack) : undefined);
   },
   // Les erreurs de ressources (img/script/link) ne bubblent pas : la capture est indispensable.
   true
 );
 
 window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-  pushConsoleEntry('error', `Promesse rejetée non gérée : ${stringifyConsoleArg(event.reason)}`);
+  pushConsoleEntry('error', `Promesse rejetée non gérée : ${stringifyConsoleArg(event.reason)}`, isErrorLike(event.reason) ? normalizeStack(event.reason.stack) : undefined);
 });
 
 // --- Tags Interceptor ---

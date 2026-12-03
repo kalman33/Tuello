@@ -431,6 +431,7 @@
   "mmn.report.section.actions.title": "Actions enregistrées",
   "mmn.report.section.http.title": "Requêtes HTTP",
   "mmn.report.section.console.title": "Logs console",
+  "mmn.report.section.console.stack": "Pile d'appels",
   "mmn.report.section.comparison.title": "Comparaison visuelle",
   "mmn.report.section.metadata.title": "Informations",
   "mmn.report.export.title": "Tuello - Rapport de session",

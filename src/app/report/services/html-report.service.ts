@@ -653,10 +653,13 @@ function tuelloHttpSearchKeydown(event) {
   }
 
   private buildConsoleSection(entries: ConsoleLogEntry[]): string {
+    const stackLabel = this.escapeHtml(this.translate.instant('mmn.report.section.console.stack'));
     const rows = entries
       .map((entry) => {
         const time = new Date(entry.timestamp).toLocaleTimeString();
-        return `<div class="console-entry console-${entry.level}"><span class="console-level">[${entry.level.toUpperCase()}]</span> <span class="console-time">${this.escapeHtml(time)}</span> <span class="console-message">${this.escapeHtml(entry.message)}</span></div>`;
+        // Pile repliée par défaut : elle peut faire plusieurs dizaines de lignes
+        const stack = entry.stack ? `<details class="console-stack"><summary>${stackLabel}</summary><pre>${this.escapeHtml(entry.stack)}</pre></details>` : '';
+        return `<div class="console-entry console-${entry.level}"><span class="console-level">[${entry.level.toUpperCase()}]</span> <span class="console-time">${this.escapeHtml(time)}</span> <span class="console-message">${this.escapeHtml(entry.message)}</span>${stack}</div>`;
       })
       .join('\n');
 
@@ -1111,6 +1114,9 @@ mark.tuello-search-mark--active { background: var(--c-amber); color: #fff; }
 .console-entry.console-warn { background: rgba(253, 187, 45, .14); border-left-color: var(--c-amber); color: #92600c; }
 .console-level { font-weight: 700; margin-right: 6px; }
 .console-time { opacity: .65; margin-right: 6px; }
+.console-stack { margin-top: 4px; }
+.console-stack > summary { cursor: pointer; font-size: 11.5px; opacity: .75; }
+.console-stack > pre { margin: 4px 0 0; padding: 6px 8px; font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-all; background: rgba(0, 0, 0, .04); border-radius: 6px; max-height: 320px; overflow: auto; }
 
 .comparison-entry { margin-bottom: 20px; }
 .comparison-entry:last-child { margin-bottom: 0; }

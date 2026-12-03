@@ -432,6 +432,7 @@
   "mmn.report.section.actions.title": "Recorded actions",
   "mmn.report.section.http.title": "HTTP requests",
   "mmn.report.section.console.title": "Console logs",
+  "mmn.report.section.console.stack": "Stack trace",
   "mmn.report.section.comparison.title": "Visual comparison",
   "mmn.report.section.metadata.title": "Information",
   "mmn.report.export.title": "Tuello - Session report",
