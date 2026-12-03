@@ -304,7 +304,19 @@ const normalizeHttpStatus = (code: unknown): number => {
 // librairie exportée (cf. exportTuelloTemplate.ts), qui affiche clé/statut/délai.
 const logMockApplied = (context: string, method: string | undefined, url: string, record: TuelloRecord): void => {
   warnIfDepthCollision(url, record);
-  logData(`- Mock HTTP (${context}) - ${method || '?'} ${url} → clé : ${record.key} | statut : ${normalizeHttpStatus(record.httpCode)} | délai : ${record.delay || 0}ms`);
+  const condition = bodyMatchWeight(record.bodyMatch) > 0 ? ` | condition body : ${safeStringify(record.bodyMatch)}` : '';
+  logData(`- Mock HTTP (${context}) - ${method || '?'} ${url} → clé : ${record.key} | statut : ${normalizeHttpStatus(record.httpCode)} | délai : ${record.delay || 0}ms${condition}`);
+};
+
+/** Sérialisation pour les logs : tronquée, et sans exception sur une valeur circulaire. */
+const safeStringify = (value: unknown, max = 300): string => {
+  let text: string;
+  try {
+    text = typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+  } catch {
+    text = String(value);
+  }
+  return text.length > max ? `${text.slice(0, max)}…` : text;
 };
 
 const getRecordContentType = (headers?: Record<string, string>): string => {
@@ -602,6 +614,8 @@ const pickByBody = (candidates: MockCandidate[], lookup: MockLookup): TuelloReco
   let fallback: TuelloRecord | undefined;
   let best: TuelloRecord | undefined;
   let bestWeight = 0;
+  // Trace (mode verbeux) de l'évaluation de chaque condition, pour diagnostiquer un mauvais choix
+  const trace: string[] = [];
 
   for (const candidate of candidates) {
     if (candidate.bodyWeight === 0) {
@@ -609,7 +623,10 @@ const pickByBody = (candidates: MockCandidate[], lookup: MockLookup): TuelloReco
       continue;
     }
     lookup.bodyDependent = true;
-    if (candidate.bodyWeight <= bestWeight) continue;
+    if (candidate.bodyWeight <= bestWeight) {
+      trace.push(`${safeStringify(candidate.record.bodyMatch)} : ignorée (moins précise que la condition retenue)`);
+      continue;
+    }
     if (!lookup.bodyRead) {
       lookup.bodyRead = true;
       try {
@@ -618,10 +635,18 @@ const pickByBody = (candidates: MockCandidate[], lookup: MockLookup): TuelloReco
         lookup.body = undefined;
       }
     }
-    if (lookup.body !== undefined && bodyMatches(lookup.body, candidate.record.bodyMatch)) {
+    const matched = lookup.body !== undefined && bodyMatches(lookup.body, candidate.record.bodyMatch);
+    trace.push(`${safeStringify(candidate.record.bodyMatch)} : ${matched ? 'satisfaite' : 'non satisfaite'}`);
+    if (matched) {
       best = candidate.record;
       bestWeight = candidate.bodyWeight;
     }
+  }
+
+  if (trace.length > 0) {
+    const bodyLabel = lookup.body === undefined ? 'illisible ou absent (aucune condition ne peut être satisfaite)' : safeStringify(lookup.body);
+    const choice = best ? `mock conditionnel ${safeStringify(best.bodyMatch)}` : fallback ? 'mock sans condition (par défaut)' : 'aucun';
+    logData(`- Mock HTTP - Condition sur le body : body lu = ${bodyLabel}\n    ${trace.join('\n    ')}\n    → retenu : ${choice}`);
   }
 
   return best ?? fallback;
