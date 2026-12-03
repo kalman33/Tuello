@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.49.0] - 2026-12-03
+
+    - Fiche Store : description traduite (anglais / français)
+    - Recherche d'éléments : compteur affiché dans la langue du panneau
+
 ## [1.2.48.0] - 2026-11-20
 
     - Enregistrer & rejouer HTTP : « Vider » puis enregistrer ne fait plus revenir les anciens mocks
