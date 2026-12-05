@@ -8,6 +8,9 @@
 /out-tsc
 /bazel-out
 
+# Vidéos de démo du Chrome Web Store (générées par store-assets/demo-video.mjs, publiées sur YouTube)
+/store-assets/out/video
+
 # Node
 /node_modules
 npm-debug.log

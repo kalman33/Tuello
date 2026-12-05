@@ -144,6 +144,18 @@ Open source : https://github.com/kalman33/Tuello
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
 
+La vidéo est tournée automatiquement par un script Playwright, qui sert `demo/` en local et filme l'extension buildée :
+
+```bash
+npm run build
+npm install --no-save playwright && npx playwright install chromium   # une fois (retiré par npm ci)
+node store-assets/demo-video.mjs en    # ou fr → store-assets/out/video/demo-<lang>.{webm,mp4}
+```
+
+Environ 95 s : mocks, track analytics, enregistrement et rejeu avec régression visuelle, rapport HTML, mosaïque, écran de
+fin. Le MP4 (H.264, début coupé) nécessite `ffmpeg` ; le dossier `out/video` est ignoré par git. Le script affiche la
+durée de chaque scène : si l'une s'éternise (API dummyjson lente), relancer.
+
 | Temps   | Image                                                                                                                          | Texte à l'écran                                 |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
 | 0–5 s   | Logo Tuello sur le fond bleu                                                                                                   | « Mock APIs. Replay tests. Catch regressions. » |
