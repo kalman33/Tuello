@@ -144,6 +144,11 @@ Open source : https://github.com/kalman33/Tuello
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
 
+Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées) :
+
+- EN : https://youtu.be/cD2-SGo95Vs
+- FR : https://youtu.be/3GS4qKZyuRo
+
 La vidéo est tournée automatiquement par un script Playwright, qui sert `demo/` en local et filme l'extension buildée :
 
 ```bash
