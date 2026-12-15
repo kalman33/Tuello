@@ -50,6 +50,23 @@
   font-size: 14px;
 }
 
+/* Menu d'actions : mis en avant, c'est le seul raccourci à retenir */
+.shortcut-row--featured {
+  margin: 8px 0;
+  padding: 10px 12px 10px 0;
+  border-radius: 8px;
+  background: var(--mmn-hover-bg, rgba(18, 61, 79, 0.06));
+  box-shadow: inset 3px 0 0 #ffb61e;
+}
+
+.shortcut-help {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.72;
+}
+
 .shortcut-keys {
   display: flex;
   align-items: center;

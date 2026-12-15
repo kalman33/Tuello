@@ -136,6 +136,21 @@
             <span>{{ platformHint }}</span>
           </div>
 
+          <div class="shortcut-row shortcut-row--featured">
+            <mat-icon color="accent" class="shortcut-icon">radio_button_checked</mat-icon>
+            <span class="shortcut-label">
+              {{ 'mmn.record-menu.shortcut' | translate }}
+              <span class="shortcut-help">{{ 'mmn.record-menu.shortcut.help' | translate }}</span>
+            </span>
+            <span class="shortcut-keys">
+              <kbd class="shortcut-key" [matTooltip]="altTooltip">{{ altLabel }}</kbd>
+              <span class="shortcut-plus">+</span>
+              <kbd class="shortcut-key" [matTooltip]="shiftTooltip">{{ shiftLabel }}</kbd>
+              <span class="shortcut-plus">+</span>
+              <kbd class="shortcut-key">M</kbd>
+            </span>
+          </div>
+
           <div class="shortcut-row">
             <mat-icon color="accent" class="shortcut-icon">keyboard</mat-icon>
             <span class="shortcut-label">{{ 'mmn.spy-http.tabs.shortcuts.screenshot' | translate }}</span>

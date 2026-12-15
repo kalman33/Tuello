@@ -211,7 +211,7 @@ chrome.runtime.onStartup.addListener(async () => {
 });
 
 /** Menus de l'export Playwright : n'ont de sens que pendant un enregistrement */
-const RECORDING_MENU_IDS = ['tuelloAssertText', 'tuelloAssertVisible', 'tuelloTestStart'];
+const RECORDING_MENU_IDS = ['tuelloRecordMenu', 'tuelloAssertText', 'tuelloAssertVisible', 'tuelloTestStart'];
 
 /** Affiche ou masque les menus réservés à l'enregistrement */
 function updateRecordingMenus(recording: boolean): void {
@@ -228,6 +228,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab?.id || !RECORDING_MENU_IDS.includes(String(info.menuItemId))) {
+    return;
+  }
+  if (info.menuItemId === 'tuelloRecordMenu') {
+    // Ouvert sous le clic droit, dans la frame qui l'a reçu (elle connaît la position du curseur)
+    chrome.tabs.sendMessage(tab.id, { action: 'RECORD_MENU_EVENT', value: { type: 'openHere' } }, { frameId: info.frameId ?? 0 }, () => chrome.runtime.lastError);
     return;
   }
   const msgs = (await chrome.storage.local.get<Record<string, any>>(['messages'])).messages?.default;
@@ -441,6 +446,7 @@ async function buildMenuItems(msgs?: Record<string, string>): Promise<Array<{ id
       title: `${msgs?.['mmn.spy-http.tabs.shortcuts.record.by.label'] || 'Record by label'} : ${combo('shift', click)}`
     },
     { id: 'id4', title: `${msgs?.['mmn.spy-http.tabs.shortcuts.add.comment'] || 'Add comment'} : ${combo('alt', 'shift', commentKey)}` },
+    { id: 'tuelloRecordMenu', title: `${msgs?.['mmn.record-menu.context'] || 'Tuello · Actions menu'} : ${combo('alt', 'shift', 'M')}` },
     { id: 'tuelloAssertText', title: msgs?.['mmn.spy-http.menu.assert.text'] || 'Check this text' },
     { id: 'tuelloAssertVisible', title: msgs?.['mmn.spy-http.menu.assert.visible'] || 'Check that this element is visible' },
     { id: 'tuelloTestStart', title: msgs?.['mmn.spy-http.menu.test-start'] || 'Start the test here' }
@@ -1009,6 +1015,19 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
     case 'RECORD_ASSERTION_ACTION':
       addAssertion(withDocumentId(msg.value, sender), sender.tab.id, sender.frameId);
       senderResponse();
+      break;
+    case 'RECORD_MENU_TO_TOP':
+      // Le menu d'actions est toujours affiché par la frame top-level
+      chrome.tabs.sendMessage(sender.tab.id, { action: 'RECORD_MENU_EVENT', value: msg.value }, { frameId: 0 }, () => chrome.runtime.lastError);
+      senderResponse();
+      break;
+    case 'RECORD_MENU_SYNC':
+      // Sans frameId : toutes les frames de l'onglet (le clic visé peut avoir lieu dans une iframe)
+      chrome.tabs.sendMessage(sender.tab.id, { action: 'RECORD_MENU_STATE', value: msg.value }, () => chrome.runtime.lastError);
+      senderResponse();
+      break;
+    case 'RECORD_MENU_TEST_START':
+      senderResponse(addTestStart(sender.tab?.id));
       break;
     case 'SCREENSHOT_ACTION':
       addScreenShot(sender.tab.id, msg.value).then((ret) => senderResponse());

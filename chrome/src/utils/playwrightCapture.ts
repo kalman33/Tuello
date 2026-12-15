@@ -87,11 +87,11 @@ function isField(element: Element): boolean {
 }
 
 /**
- * Construit la vérification demandée sur le dernier élément cliqué droit.
+ * Construit la vérification demandée sur le dernier élément cliqué droit (ou sur
+ * l'élément fourni : clic visé depuis le menu d'actions, cf. uirecorder.ts).
  * Pour « Vérifier ce texte », un texte sélectionné prime sur le texte de l'élément.
  */
-export function captureAssertion(kind: AssertionKind): IUserAction | null {
-  const element = lastContextTarget?.deref();
+export function captureAssertion(kind: AssertionKind, element: Element | undefined = lastContextTarget?.deref()): IUserAction | null {
   if (!element || !element.isConnected) {
     return null;
   }

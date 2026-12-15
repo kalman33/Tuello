@@ -1,5 +1,6 @@
 import { IUserAction } from '../../src/app/spy-http/models/UserAction';
-import { launchUIRecorderHandler } from './uirecorder';
+import { applyRecordMenuState, handleRecordMenuEvent, launchUIRecorderHandler } from './uirecorder';
+import { setRecordMenuHiddenForCapture } from './utils/recordMenu';
 import * as lightboxImg from './utils/imageviewer';
 import * as jsonViewer from './utils/jsonViewer';
 import { addMouseCoordinates, removeMouseCoordinates } from './utils/mouse';
@@ -792,6 +793,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (window.self === window.top) {
         const iframeHide = document.getElementById('iframeTuello');
         if (iframeHide) iframeHide.style.display = 'none';
+        // Menu d'actions et bandeaux de l'enregistrement : jamais sur une capture
+        setRecordMenuHiddenForCapture(true);
         show = false;
         setTimeout(() => {
           chrome.runtime.sendMessage(
@@ -816,6 +819,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         show = true;
         const iframeShow = document.getElementById('iframeTuello');
         if (iframeShow) iframeShow.style.display = '';
+        setRecordMenuHiddenForCapture(false);
       }
       sendResponse();
       break;
@@ -835,7 +839,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       break;
 
     case 'START_UI_RECORDER':
-      launchUIRecorderHandler();
+      launchUIRecorderHandler(true);
+      break;
+    case 'RECORD_MENU_EVENT':
+      handleRecordMenuEvent(message.value);
+      sendResponse();
+      break;
+    case 'RECORD_MENU_STATE':
+      applyRecordMenuState(message.value);
+      sendResponse();
       break;
     case 'SHOW_TOAST':
       showToast(message.value);

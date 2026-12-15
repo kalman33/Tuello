@@ -14,16 +14,50 @@ import { recordConsoleLogListener } from './utils/recordConsoleLogListener';
 import { recordHttpSettledListener } from './utils/recordHttpSettledListener';
 import { addcss } from './utils/utils';
 import { addFrameOffsetListener, removeFrameOffsetListener, resolveTopPageCoordinates } from './utils/frameOffset';
+import { captureAssertion } from './utils/playwrightCapture';
+import { formatShortcut, getPlatform } from './utils/platform';
+import { destroyRecordMenu, handleRecordMenuKey, isRecordMenuOpen, openRecordMenu, RecordMenuActionId, RecordMenuItem, setRecordMenuArmedNotice, setRecordMenuHiddenForCapture, showRecordMenuHint } from './utils/recordMenu';
 
 interface KeyboardShortcut {
   key: string;
   code: string;
 }
 
+/** Actions du menu qui s'appliquent à l'élément du clic suivant */
+type ArmedMode = 'label' | 'image' | 'assertText' | 'assertVisible';
+
+/** État du menu d'actions partagé entre toutes les frames de l'onglet (relayé par le service worker) */
+interface RecordMenuState {
+  open?: boolean;
+  armed?: ArmedMode | null;
+}
+
+/** Événement adressé à la frame top-level, qui porte le menu */
+export type RecordMenuEvent = { type: 'open'; x: number; y: number } | { type: 'openHere' } | { type: 'key'; key: string; code: string; altKey: boolean; shiftKey: boolean };
+
 let frame;
 let screenshotKeyboardShortcut: KeyboardShortcut;
 let captureImageKeyboardShortcut: KeyboardShortcut;
 let commentKeyboardShortcut: KeyboardShortcut;
+
+/** Lettre du raccourci d'ouverture du menu d'actions : ⌥⇧M / Alt+Maj+M */
+const MENU_KEY = 'M';
+/** Touche physique portant la lettre M sur la disposition de clavier courante (Semicolon en AZERTY) */
+let menuKeyCode = 'KeyM';
+/** Durée d'affichage de l'astuce au démarrage d'un enregistrement */
+const MENU_HINT_DURATION_MS = 6000;
+
+let recording = false;
+let messages: Record<string, string> = {};
+let armedMode: ArmedMode | null = null;
+/** Le menu est ouvert dans la frame top-level : les frames filles lui relaient le clavier */
+let menuOpenInTop = false;
+/** Dernière position connue du curseur, dans le viewport de cette frame */
+let lastPointer: { x: number; y: number } | null = null;
+
+function t(key: string, fallback: string): string {
+  return messages[key] || fallback;
+}
 
 /**
  * Normalise un raccourci stocké : on accepte l'objet { key, code } comme la simple
@@ -39,13 +73,20 @@ function toShortcut(stored: any, fallback: KeyboardShortcut): KeyboardShortcut {
   return fallback;
 }
 
-export function launchUIRecorderHandler() {
-  chrome.storage.local.get(['uiRecordActivated', 'tuelloKeyboardShortcut'], (results: Record<string, any>) => {
+/**
+ * @param recordingStart true quand l'appel suit le démarrage de l'enregistrement par
+ * l'utilisateur (et non le chargement d'une page en cours d'enregistrement) : on lui
+ * rappelle alors comment ouvrir le menu d'actions.
+ */
+export function launchUIRecorderHandler(recordingStart = false) {
+  chrome.storage.local.get(['uiRecordActivated', 'tuelloKeyboardShortcut', 'messages'], (results: Record<string, any>) => {
     if (results.uiRecordActivated) {
       const shortcuts = results.tuelloKeyboardShortcut;
       screenshotKeyboardShortcut = toShortcut(shortcuts?.screenshot, { key: 'S', code: 'KeyS' });
       captureImageKeyboardShortcut = toShortcut(shortcuts?.captureImage, { key: 'I', code: 'KeyI' });
       commentKeyboardShortcut = toShortcut(shortcuts?.comment, { key: 'C', code: 'KeyC' });
+      messages = results.messages?.default ?? {};
+      resolveMenuKeyCode();
       // on previent background qu'on a démarré le recording
       chrome.runtime.sendMessage(
         {
@@ -89,6 +130,15 @@ export function launchUIRecorderHandler() {
         );
       }
       addListeners();
+      recording = true;
+      if (window.self === window.top) {
+        // Nouvelle page : un mode armé d'une page précédente ne survit pas à la navigation,
+        // on en informe les iframes restées en place.
+        broadcastMenuState({ open: false, armed: null });
+        if (recordingStart) {
+          showRecordMenuHint(menuHintHtml(), MENU_HINT_DURATION_MS);
+        }
+      }
     } else {
       removeListeners();
       // Spy fait connaître sa décision à httpmanager.js : tant qu'il ne l'a pas fait, celui-ci
@@ -141,6 +191,18 @@ function httpRecordUI(activation: boolean) {
 }
 
 function removeListeners() {
+  recording = false;
+  armedMode = null;
+  menuOpenInTop = false;
+  destroyRecordMenu();
+  for (const type of MENU_KEY_EVENTS) {
+    window.removeEventListener(type, menuKeyGuard, true);
+  }
+  for (const type of ARMED_POINTER_EVENTS) {
+    window.removeEventListener(type, armedPointerGuard, true);
+  }
+  window.removeEventListener('mousemove', pointerTracker, true);
+  window.removeEventListener('contextmenu', pointerTracker, true);
   document.removeEventListener('keydown', keyboardListener);
   document.removeEventListener('click', labelListener, true);
   document.removeEventListener('click', listener, true);
@@ -160,6 +222,18 @@ function addListeners() {
   // conversion de coordonnées même s'il n'est pas lui-même la cible du clic (voir
   // mousedownListener / frameOffset.ts).
   addFrameOffsetListener();
+
+  // Menu d'actions : posés sur `window` en phase de capture, ces écouteurs passent avant
+  // ceux de la page et de l'enregistreur (sur `document`) et peuvent donc les priver d'un
+  // événement qui ne leur est pas destiné.
+  for (const type of MENU_KEY_EVENTS) {
+    window.addEventListener(type, menuKeyGuard, true);
+  }
+  for (const type of ARMED_POINTER_EVENTS) {
+    window.addEventListener(type, armedPointerGuard, true);
+  }
+  window.addEventListener('mousemove', pointerTracker, { capture: true, passive: true });
+  window.addEventListener('contextmenu', pointerTracker, { capture: true, passive: true });
 
   document.addEventListener('keydown', keyboardListener);
   // En capture : Maj+clic doit être intercepté avant que la page (et le listener
@@ -232,19 +306,34 @@ function labelListener(e: MouseEvent) {
     return;
   }
 
-  const clickable = findClickableAncestor(target);
-  // Le texte de la cible exacte est plus discriminant que celui de son conteneur :
-  // le <span> du chiffre, pas l'ensemble du contenu du bouton.
-  const label = extractLabel(target) || extractLabel(clickable);
-
-  if (!label) {
-    showToast('Tuello : aucun libellé sur cet élément');
+  if (!findLabel(target)) {
+    showToast(t('mmn.record-menu.no-label', 'Tuello: no label on this element'));
     return;
   }
 
   e.preventDefault();
   e.stopPropagation();
   e.stopImmediatePropagation();
+
+  recordByLabel(target);
+}
+
+/** Le texte de la cible exacte est plus discriminant que celui de son conteneur : le <span> du chiffre, pas l'ensemble du contenu du bouton */
+function findLabel(target: HTMLElement): string {
+  return extractLabel(target) || extractLabel(findClickableAncestor(target));
+}
+
+/**
+ * Enregistre l'élément par son libellé puis rejoue un clic simple dessus, pour que le
+ * parcours de l'utilisateur se poursuive (Maj+clic, ou clic visé depuis le menu d'actions).
+ */
+function recordByLabel(target: HTMLElement) {
+  const clickable = findClickableAncestor(target);
+  const label = findLabel(target);
+  if (!label) {
+    showToast(t('mmn.record-menu.no-label', 'Tuello: no label on this element'));
+    return;
+  }
 
   const action = new UserAction(null);
   action.type = 'recordByLabel';
@@ -259,84 +348,38 @@ function labelListener(e: MouseEvent) {
       value: action
     },
     () => {
-      showToast(`Tuello : libellé « ${label} » enregistré`);
+      showToast(t('mmn.record-menu.label.done', 'Tuello: label « {{label}} » recorded').replace('{{label}}', label));
       (clickable ?? target)?.click();
+    }
+  );
+}
+
+function takeScreenshot() {
+  const isPopupVisible = document.getElementById('iframeTuello') && document.getElementById('iframeTuello').style.display !== 'none' ? true : false;
+  // L'astuce ou le bandeau du menu d'actions ne doivent pas figurer sur la capture
+  const isTop = window.self === window.top;
+  if (isTop) {
+    setRecordMenuHiddenForCapture(true);
+  }
+  chrome.runtime.sendMessage(
+    {
+      action: 'SCREENSHOT_ACTION',
+      value: isPopupVisible
+    },
+    () => {
+      if (isTop) {
+        setRecordMenuHiddenForCapture(false);
+      }
+      lightbox.open({ content: 'Capture OK', autocCloseMs: 800 });
     }
   );
 }
 
 function keyboardListener(e) {
   if (e.altKey && e.shiftKey && (e.key === screenshotKeyboardShortcut.key || e.code === screenshotKeyboardShortcut.code)) {
-    const isPopupVisible = document.getElementById('iframeTuello') && document.getElementById('iframeTuello').style.display !== 'none' ? true : false;
-    chrome.runtime.sendMessage(
-      {
-        action: 'SCREENSHOT_ACTION',
-        value: isPopupVisible
-      },
-      (response) => {
-        lightbox.open({ content: 'Capture OK', autocCloseMs: 800 });
-      }
-    );
-
-    return false;
+    takeScreenshot();
   } else if (e.altKey && e.shiftKey && (e.key === commentKeyboardShortcut.key || e.code === commentKeyboardShortcut.code)) {
-    chrome.runtime.sendMessage(
-      {
-        action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION',
-        value: true
-      },
-      () => {}
-    );
-    chrome.storage.local.get(['messages'], (results: Record<string, any>) => {
-      let placeholder = 'Add comment';
-      let submitButton = 'Submit';
-
-      if (results.messages) {
-        const msgs = results.messages.default;
-        placeholder = msgs['mmn.record.placeholder'];
-        submitButton = msgs['mmn.record.button.submit'];
-      }
-      addcss(chrome.runtime.getURL('comment.css'));
-      const formElt = document.createElement('form');
-      formElt.id = 'comment';
-      formElt.name = 'comment';
-      formElt.onsubmit = lightbox.close;
-
-      const formInputFieldset = document.createElement('fieldset');
-      const formTextarea = document.createElement('textarea');
-      formTextarea.placeholder = placeholder;
-      formTextarea.name = 'inputComment';
-      formTextarea.setAttribute('required', '');
-      formInputFieldset.appendChild(formTextarea);
-      formElt.appendChild(formInputFieldset);
-
-      const formButtonFieldset = document.createElement('fieldset');
-      const formButton = document.createElement('button');
-      formButton.type = 'submit';
-      formButton.innerText = submitButton;
-      formButtonFieldset.appendChild(formButton);
-      formElt.appendChild(formButtonFieldset);
-
-      lightbox.open({ content: formElt }).then((comment) => {
-        chrome.runtime.sendMessage(
-          {
-            action: 'COMMENT_ACTION',
-            value: comment
-          },
-          () => {
-            chrome.runtime.sendMessage(
-              {
-                action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION',
-                value: false
-              },
-              () => {}
-            );
-          }
-        );
-      });
-    });
-
-    return false;
+    openCommentForm();
   } else if (e.altKey && e.shiftKey && (e.key === captureImageKeyboardShortcut.key || e.code === captureImageKeyboardShortcut.code)) {
     recordImage(true);
   } else if (e.key === 'Enter' && e.target.tagName && e.target.tagName.toLowerCase() === 'input') {
@@ -357,6 +400,349 @@ function keyboardListener(e) {
       () => {}
     );
   }
+}
+
+function openCommentForm() {
+  chrome.runtime.sendMessage(
+    {
+      action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION',
+      value: true
+    },
+    () => {}
+  );
+  chrome.storage.local.get(['messages'], (results: Record<string, any>) => {
+    let placeholder = 'Add comment';
+    let submitButton = 'Submit';
+
+    if (results.messages) {
+      const msgs = results.messages.default;
+      placeholder = msgs['mmn.record.placeholder'];
+      submitButton = msgs['mmn.record.button.submit'];
+    }
+    addcss(chrome.runtime.getURL('comment.css'));
+    const formElt = document.createElement('form');
+    formElt.id = 'comment';
+    formElt.name = 'comment';
+    formElt.onsubmit = lightbox.close;
+
+    const formInputFieldset = document.createElement('fieldset');
+    const formTextarea = document.createElement('textarea');
+    formTextarea.placeholder = placeholder;
+    formTextarea.name = 'inputComment';
+    formTextarea.setAttribute('required', '');
+    formInputFieldset.appendChild(formTextarea);
+    formElt.appendChild(formInputFieldset);
+
+    const formButtonFieldset = document.createElement('fieldset');
+    const formButton = document.createElement('button');
+    formButton.type = 'submit';
+    formButton.innerText = submitButton;
+    formButtonFieldset.appendChild(formButton);
+    formElt.appendChild(formButtonFieldset);
+
+    lightbox.open({ content: formElt }).then((comment) => {
+      chrome.runtime.sendMessage(
+        {
+          action: 'COMMENT_ACTION',
+          value: comment
+        },
+        () => {
+          chrome.runtime.sendMessage(
+            {
+              action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION',
+              value: false
+            },
+            () => {}
+          );
+        }
+      );
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Menu d'actions (⌥⇧M / Alt+Maj+M)
+// ---------------------------------------------------------------------------
+
+const MENU_KEY_EVENTS = ['keydown', 'keypress', 'keyup'];
+/** Un clic « visé » est entièrement confisqué : la page ne doit voir aucun de ses événements */
+const ARMED_POINTER_EVENTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'];
+
+const MENU_ICONS: Record<RecordMenuActionId, string> = {
+  screenshot: '<circle cx="12" cy="13" r="3.2"/><path d="M9 3 7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>',
+  comment: '<path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>',
+  label: '<path d="M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z"/>',
+  image: '<path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>',
+  assertText: '<path d="M12.45 16h2.09L9.43 3H7.57L2.46 16h2.09l1.12-3h5.64l1.14 3zm-6.02-5L8.5 5.48 10.57 11H6.43zm15.16.59-8.09 8.09L9.83 16l-1.41 1.41 5.09 5.09L23 13l-1.41-1.41z"/>',
+  assertVisible: '<path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>',
+  testStart: '<path d="M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z"/>'
+};
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function modifierLabels() {
+  return { alt: t('mmn.spy-http.tabs.shortcuts.key.alt', 'Alt'), shift: t('mmn.spy-http.tabs.shortcuts.key.shift', 'Shift') };
+}
+
+/** « ⌥ + ⇧ + S » sur macOS, « Alt + Maj + S » ailleurs */
+function shortcutText(letter: string): string {
+  return formatShortcut(['alt', 'shift', letter.toUpperCase()], modifierLabels(), getPlatform());
+}
+
+/** Même raccourci, en touches <kbd> pour les bandeaux */
+function shortcutKbd(letter: string): string {
+  const labels = getPlatform() === 'mac' ? { alt: '⌥', shift: '⇧' } : modifierLabels();
+  return [labels.alt, labels.shift, letter.toUpperCase()].map((key) => `<kbd>${escapeHtml(key)}</kbd>`).join('');
+}
+
+function menuHintHtml(): string {
+  const [before, after = ''] = t('mmn.record-menu.hint', 'Tuello is recording: press {{shortcut}} to open the actions menu').split('{{shortcut}}');
+  return `${escapeHtml(before)}${shortcutKbd(MENU_KEY)}${escapeHtml(after)}`;
+}
+
+function buildMenuItems(): RecordMenuItem[] {
+  const nextClick = t('mmn.record-menu.next-click', 'then click the element');
+  return [
+    {
+      id: 'screenshot',
+      label: t('mmn.spy-http.tabs.shortcuts.screenshot', 'Screenshot'),
+      detail: shortcutText(screenshotKeyboardShortcut.key),
+      icon: MENU_ICONS.screenshot
+    },
+    {
+      id: 'comment',
+      label: t('mmn.spy-http.tabs.shortcuts.add.comment', 'Add comment'),
+      detail: shortcutText(commentKeyboardShortcut.key),
+      icon: MENU_ICONS.comment
+    },
+    { id: 'label', label: t('mmn.record-menu.label', 'Record by label'), detail: nextClick, icon: MENU_ICONS.label },
+    { id: 'image', label: t('mmn.record-menu.image', 'Record by image'), detail: nextClick, icon: MENU_ICONS.image },
+    { id: 'assertText', label: t('mmn.record-menu.assert-text', 'Check a text'), detail: nextClick, icon: MENU_ICONS.assertText },
+    { id: 'assertVisible', label: t('mmn.record-menu.assert-visible', 'Check an element is visible'), detail: nextClick, icon: MENU_ICONS.assertVisible },
+    { id: 'testStart', label: t('mmn.record-menu.test-start', 'The test starts here'), detail: t('mmn.record-menu.test-start.detail', 'Playwright export'), icon: MENU_ICONS.testStart }
+  ];
+}
+
+function armedNoticeHtml(mode: ArmedMode): string {
+  const texts: Record<ArmedMode, string> = {
+    label: t('mmn.record-menu.armed.label', 'Next click: record by label'),
+    image: t('mmn.record-menu.armed.image', 'Next click: record by image'),
+    assertText: t('mmn.record-menu.armed.assert-text', 'Next click: check the text of the element'),
+    assertVisible: t('mmn.record-menu.armed.assert-visible', 'Next click: check the element is visible')
+  };
+  return `${escapeHtml(texts[mode])} <small>· ${escapeHtml(t('mmn.record-menu.armed.cancel', 'Esc to cancel'))}</small>`;
+}
+
+/**
+ * Sur macOS, ⌥ change le caractère produit (⌥⇧M donne « Â ») : on reconnaît donc la touche
+ * physique. Celle qui porte le M dépend de la disposition (Semicolon en AZERTY) : l'API
+ * Keyboard la donne quand elle est disponible (refusée dans certaines iframes).
+ */
+function resolveMenuKeyCode() {
+  try {
+    const keyboard = (navigator as any).keyboard;
+    keyboard
+      ?.getLayoutMap?.()
+      .then((layout: Map<string, string>) => {
+        for (const [code, key] of layout) {
+          if (key.toLowerCase() === MENU_KEY.toLowerCase()) {
+            menuKeyCode = code;
+            return;
+          }
+        }
+      })
+      .catch(() => {});
+  } catch {
+    // disposition inconnue : on garde KeyM
+  }
+}
+
+function isMenuShortcut(e: { key: string; code: string; altKey: boolean; shiftKey: boolean; ctrlKey?: boolean; metaKey?: boolean }): boolean {
+  return !!e.altKey && !!e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === menuKeyCode || e.key?.toUpperCase() === MENU_KEY);
+}
+
+function swallow(e: Event) {
+  if (e.cancelable) {
+    e.preventDefault();
+  }
+  e.stopImmediatePropagation();
+}
+
+function pointerTracker(e: MouseEvent) {
+  lastPointer = { x: e.clientX, y: e.clientY };
+}
+
+/** Diffuse l'état du menu à toutes les frames de l'onglet, y compris celle-ci (appliqué tout de suite) */
+function broadcastMenuState(state: RecordMenuState) {
+  applyRecordMenuState(state);
+  chrome.runtime.sendMessage({ action: 'RECORD_MENU_SYNC', value: state }, () => chrome.runtime.lastError);
+}
+
+/** État reçu du service worker (message RECORD_MENU_STATE), dans chaque frame */
+export function applyRecordMenuState(state: RecordMenuState) {
+  if (!recording || !state) {
+    return;
+  }
+  if (state.open !== undefined) {
+    menuOpenInTop = state.open;
+  }
+  if (state.armed !== undefined) {
+    armedMode = state.armed;
+    if (window.self === window.top) {
+      setRecordMenuArmedNotice(armedMode ? armedNoticeHtml(armedMode) : null);
+    }
+  }
+}
+
+/**
+ * Événement adressé au menu (message RECORD_MENU_EVENT) : ouverture demandée par une iframe
+ * ou par le menu contextuel, touche relayée par une iframe qui a le focus.
+ */
+export function handleRecordMenuEvent(event: RecordMenuEvent) {
+  if (!recording || !event) {
+    return;
+  }
+  if (event.type === 'openHere') {
+    requestMenuOpen();
+  } else if (event.type === 'open' && window.self === window.top) {
+    // Coordonnées de page de la frame top-level -> viewport
+    openMenuAt(event.x - window.scrollX, event.y - window.scrollY);
+  } else if (event.type === 'key' && window.self === window.top) {
+    handleRecordMenuKey(event);
+  }
+}
+
+/** Ouvre le menu sous le curseur : directement dans la frame top-level, sinon en lui demandant */
+function requestMenuOpen() {
+  const pointer = lastPointer ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  if (window.self === window.top) {
+    openMenuAt(pointer.x, pointer.y);
+    return;
+  }
+  resolveTopPageCoordinates(pointer.x + window.scrollX, pointer.y + window.scrollY).then(({ x, y }) => {
+    chrome.runtime.sendMessage({ action: 'RECORD_MENU_TO_TOP', value: { type: 'open', x, y } }, () => chrome.runtime.lastError);
+  });
+}
+
+function openMenuAt(x: number, y: number) {
+  // Ouvrir le menu annule un clic visé en attente
+  broadcastMenuState({ open: true, armed: null });
+  openRecordMenu({
+    x,
+    y,
+    items: buildMenuItems(),
+    texts: {
+      title: 'Tuello',
+      subtitle: t('mmn.record-menu.subtitle', 'Point to an action'),
+      footer: t('mmn.record-menu.footer', 'Move toward an action and click · 1 to 7 · Esc to close')
+    },
+    onSelect: runMenuAction,
+    onClose: () => broadcastMenuState({ open: false }),
+    isToggleKey: isMenuShortcut
+  });
+}
+
+/** Attend que la page soit repeinte sans le menu avant d'agir (capture d'écran) */
+function afterRepaint(callback: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(callback, 30)));
+}
+
+function runMenuAction(id: RecordMenuActionId) {
+  switch (id) {
+    case 'screenshot':
+      afterRepaint(takeScreenshot);
+      break;
+    case 'comment':
+      openCommentForm();
+      break;
+    case 'testStart':
+      chrome.runtime.sendMessage({ action: 'RECORD_MENU_TEST_START' }, (added) => {
+        void chrome.runtime.lastError;
+        showToast(added ? t('mmn.spy-http.menu.test-start.done', 'Tuello: test start marked') : t('mmn.spy-http.menu.not-recording', 'Tuello: no recording in progress'));
+      });
+      break;
+    default:
+      broadcastMenuState({ armed: id });
+  }
+}
+
+function runArmedAction(mode: ArmedMode, target: HTMLElement) {
+  switch (mode) {
+    case 'label':
+      recordByLabel(target);
+      break;
+    case 'image':
+      // findImageHover : l'élément survolé est celui qu'on vient de cliquer
+      recordImage(true);
+      break;
+    default: {
+      const assertion = captureAssertion(mode === 'assertText' ? 'text' : 'visible', target);
+      if (!assertion) {
+        showToast(t('mmn.spy-http.menu.assert.empty', 'Tuello: no text to check here'));
+        return;
+      }
+      chrome.runtime.sendMessage({ action: 'RECORD_ASSERTION_ACTION', value: assertion }, () => {
+        showToast(t('mmn.spy-http.menu.assert.done', 'Tuello: check recorded'));
+      });
+    }
+  }
+}
+
+/**
+ * Clavier, dans chaque frame : ouverture du menu, relais des touches vers la frame top-level
+ * quand le menu y est ouvert mais que le focus est ici, Échap pour annuler un clic visé.
+ */
+function menuKeyGuard(e: KeyboardEvent) {
+  if (!e.isTrusted) {
+    return;
+  }
+  // Menu ouvert dans cette même frame : il intercepte lui-même le clavier
+  if (window.self === window.top && isRecordMenuOpen()) {
+    return;
+  }
+  if (menuOpenInTop && window.self !== window.top) {
+    swallow(e);
+    if (e.type === 'keydown') {
+      const value: RecordMenuEvent = { type: 'key', key: e.key, code: e.code, altKey: e.altKey, shiftKey: e.shiftKey };
+      chrome.runtime.sendMessage({ action: 'RECORD_MENU_TO_TOP', value }, () => chrome.runtime.lastError);
+    }
+    return;
+  }
+  if (isMenuShortcut(e)) {
+    // Toutes les phases de la touche (keypress, keyup) : ni caractère saisi, ni action enregistrée
+    swallow(e);
+    if (e.type === 'keydown' && !e.repeat) {
+      requestMenuOpen();
+    }
+    return;
+  }
+  if (armedMode && e.key === 'Escape') {
+    swallow(e);
+    if (e.type === 'keydown') {
+      broadcastMenuState({ armed: null });
+      showToast(t('mmn.record-menu.armed.cancelled', 'Tuello: cancelled'));
+    }
+  }
+}
+
+/**
+ * Clic visé (mode armé), dans chaque frame : le clic est confisqué à la page et à
+ * l'enregistreur, l'action choisie dans le menu s'applique à l'élément cliqué.
+ */
+function armedPointerGuard(e: MouseEvent) {
+  if (!armedMode || !e.isTrusted || e.button !== 0) {
+    return;
+  }
+  swallow(e);
+  if (e.type !== 'click') {
+    return;
+  }
+  const mode = armedMode;
+  // Désarmé avant d'agir : le clic rejoué par « par libellé » / « par image » doit passer
+  broadcastMenuState({ armed: null });
+  runArmedAction(mode, e.target as HTMLElement);
 }
 
 function mousedownListener(e) {
