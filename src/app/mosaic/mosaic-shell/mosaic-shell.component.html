@@ -30,6 +30,7 @@
     } @else if (selectedCategoryId()) {
       <mmn-urls-grid
         [urls]="categoryUrls"
+        [pins]="pins"
         [categoryId]="selectedCategoryId()"
         [editable]="editMode()"
         (reordered)="onUrlsReordered($event)"
@@ -43,6 +44,7 @@
       <mmn-categories-grid
         [categories]="categories"
         [rootUrls]="rootUrls"
+        [pins]="pins"
         [editable]="editMode()"
         (categorySelected)="selectCategory($event)"
         (reordered)="onGridReordered($event)"

@@ -2,21 +2,14 @@ import { animate, query, stagger, style, transition, trigger } from '@angular/an
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, NgZone, Output } from '@angular/core';
 import { CdkDrag, CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { TranslatePipe } from '@ngx-translate/core';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { MosaicCategory, MosaicUrl } from '../models/mosaic.models';
+import { MosaicPinsComponent } from '../mosaic-pins/mosaic-pins.component';
 import { MosaicTileComponent } from '../mosaic-tile/mosaic-tile.component';
 import { MosaicLauncherService } from '../services/mosaic-launcher.service';
-import { MosaicStorageService } from '../services/mosaic-storage.service';
 import { MosaicDropTargetTracker } from '../utils/mosaic-drop-target';
 import { MosaicGridNavigationBase } from '../utils/mosaic-grid-navigation.base';
-import { collectPins, MosaicPin } from '../utils/mosaic-sections';
-import { faviconFor } from '../utils/mosaic-text';
-
-interface PinView extends MosaicPin {
-  faviconUrl: string;
-}
+import { MosaicPin } from '../utils/mosaic-sections';
 
 export interface GridItem {
   kind: 'category' | 'url';
@@ -34,7 +27,7 @@ export interface UrlDroppedInCategory {
   templateUrl: './categories-grid.component.html',
   styleUrls: ['./categories-grid.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, MosaicTileComponent, TranslatePipe, DragDropModule],
+  imports: [MatIconModule, MosaicPinsComponent, MosaicTileComponent, TranslatePipe, DragDropModule],
   animations: [
     trigger('staggerList', [
       transition(':enter', [
@@ -52,6 +45,14 @@ export class CategoriesGridComponent extends MosaicGridNavigationBase {
     this._rootUrls = val;
     this.buildGridItems();
   }
+  /** Raccourcis affichés avant la grille : ils occupent les premiers index clavier */
+  @Input() set pins(val: MosaicPin[]) {
+    this._pins = val;
+    this.syncGridNavigation();
+  }
+  get pins(): MosaicPin[] {
+    return this._pins;
+  }
   @Input() editable = false;
   @Output() categorySelected = new EventEmitter<string>();
   @Output() reordered = new EventEmitter<{ categories: MosaicCategory[]; rootUrls: MosaicUrl[] }>();
@@ -61,9 +62,8 @@ export class CategoriesGridComponent extends MosaicGridNavigationBase {
 
   private _categories: MosaicCategory[] = [];
   private _rootUrls: MosaicUrl[] = [];
+  private _pins: MosaicPin[] = [];
   gridItems: GridItem[] = [];
-  /** Raccourcis affichés avant la grille : ils occupent les premiers index clavier */
-  pins: PinView[] = [];
 
   /** Dossier actuellement survolé par le site glissé, null en dehors d'un dossier */
   dropTargetId: string | null = null;
@@ -75,7 +75,6 @@ export class CategoriesGridComponent extends MosaicGridNavigationBase {
   private liveItems: GridItem[] = [];
 
   private launcherService = inject(MosaicLauncherService);
-  private storageService = inject(MosaicStorageService);
   private ngZone = inject(NgZone);
   private cdr = inject(ChangeDetectorRef);
 
@@ -104,7 +103,7 @@ export class CategoriesGridComponent extends MosaicGridNavigationBase {
   /** Entrée / Alt+chiffre : on ouvre le site, ou on entre dans la catégorie */
   protected override activateNavItem(index: number, background: boolean): void {
     if (index < this.pins.length) {
-      this.openPin(this.pins[index], background);
+      this.launcherService.open(this.pins[index].url, background);
       return;
     }
     const item = this.gridItems[index - this.pins.length];
@@ -122,23 +121,12 @@ export class CategoriesGridComponent extends MosaicGridNavigationBase {
     this.navigationService.setActive(index);
   }
 
-  openPin(pin: MosaicPin, background = false): void {
-    this.launcherService.open(pin.url, background);
-  }
-
-  unpin(pin: MosaicPin, event: Event): void {
-    event.stopPropagation();
-    this.storageService.togglePinned(pin.url.id);
-  }
-
   /** Les raccourcis occupent les premiers index : ils comptent dans le total navigable */
   private syncGridNavigation(): void {
     this.syncNavigation(this.pins.length + this.gridItems.length);
   }
 
   private buildGridItems(): void {
-    this.pins = collectPins(this._categories, this._rootUrls).map((pin) => ({ ...pin, faviconUrl: faviconFor(pin.url.url) }));
-
     const catMax = this._categories.length > 0 ? Math.max(...this._categories.map((c) => c.order)) : -1;
     const urlMax = this._rootUrls.length > 0 ? Math.max(...this._rootUrls.map((u) => u.order)) : -1;
     // Si les ordres sont encore indépendants (0..N-1 pour chaque type), afficher cats d'abord puis urls.

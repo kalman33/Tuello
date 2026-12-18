@@ -6,11 +6,12 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MOSAIC_COLLAPSED_SECTIONS_KEY, MosaicUrl } from '../models/mosaic.models';
+import { MosaicPinsComponent } from '../mosaic-pins/mosaic-pins.component';
 import { MosaicTileComponent } from '../mosaic-tile/mosaic-tile.component';
 import { MosaicLauncherService } from '../services/mosaic-launcher.service';
 import { MosaicDropTargetTracker, MOSAIC_DROP_ROOT } from '../utils/mosaic-drop-target';
 import { MosaicGridNavigationBase } from '../utils/mosaic-grid-navigation.base';
-import { buildSections, flattenSections, MosaicSection } from '../utils/mosaic-sections';
+import { buildSections, flattenSections, MosaicPin, MosaicSection } from '../utils/mosaic-sections';
 
 /** Section affichée : `navStart` est l'index clavier de sa première tuile */
 interface SectionView extends MosaicSection {
@@ -23,7 +24,7 @@ interface SectionView extends MosaicSection {
   templateUrl: './urls-grid.component.html',
   styleUrls: ['./urls-grid.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, MosaicTileComponent, TranslatePipe, DragDropModule],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, MosaicPinsComponent, MosaicTileComponent, TranslatePipe, DragDropModule],
   animations: [
     trigger('staggerList', [
       transition(':enter', [
@@ -34,6 +35,8 @@ interface SectionView extends MosaicSection {
 })
 export class UrlsGridComponent extends MosaicGridNavigationBase implements OnInit, OnChanges, OnDestroy {
   @Input() urls: MosaicUrl[] = [];
+  /** Épinglés de toute la mosaïque, affichés avant les sections : ils occupent les premiers index clavier */
+  @Input() pins: MosaicPin[] = [];
   /** Catégorie affichée : elle distingue les sections de même nom dans l'état replié */
   @Input() categoryId: string | null = null;
   @Input() editable = false;
@@ -51,7 +54,7 @@ export class UrlsGridComponent extends MosaicGridNavigationBase implements OnIni
   /** Section en cours de renommage, null en dehors */
   renamingSection: string | null = null;
 
-  /** Sites réellement affichés, dans l'ordre de l'index clavier */
+  /** Sites réellement affichés, épinglés compris, dans l'ordre de l'index clavier */
   private visibleUrls: MosaicUrl[] = [];
   private collapsedKeys = new Set<string>();
 
@@ -220,8 +223,8 @@ export class UrlsGridComponent extends MosaicGridNavigationBase implements OnIni
     const built = buildSections(urls);
     const sections = built.length > 0 && built[0].name ? [{ name: '', urls: [] }, ...built] : built;
 
-    let navStart = 0;
-    this.visibleUrls = [];
+    let navStart = this.pins.length;
+    this.visibleUrls = this.pins.map((pin) => pin.url);
     this.sections = sections.map((section) => {
       const collapsed = !!section.name && this.collapsedKeys.has(this.collapsedKey(section.name));
       const view = { ...section, collapsed, navStart };

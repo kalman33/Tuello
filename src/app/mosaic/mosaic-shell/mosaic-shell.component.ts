@@ -17,7 +17,7 @@ import { MosaicSearchResultsComponent } from '../search-results/search-results.c
 import { MosaicNavigationService } from '../services/mosaic-navigation.service';
 import { MosaicStorageService } from '../services/mosaic-storage.service';
 import { UrlsGridComponent } from '../urls-grid/urls-grid.component';
-import { sectionNames } from '../utils/mosaic-sections';
+import { collectPins, MosaicPin, sectionNames } from '../utils/mosaic-sections';
 
 @Component({
   selector: 'mmn-mosaic-shell',
@@ -32,6 +32,8 @@ export class MosaicShellComponent implements OnInit, OnDestroy {
   categories: MosaicCategory[] = [];
   rootUrls: MosaicUrl[] = [];
   categoryUrls: MosaicUrl[] = [];
+  /** Épinglés de toute la mosaïque, rappelés à l'accueil comme dans chaque catégorie */
+  pins: MosaicPin[] = [];
 
   searchQuery = signal<string>('');
   isSearching = computed(() => this.searchQuery().trim().length > 0);
@@ -243,6 +245,7 @@ export class MosaicShellComponent implements OnInit, OnDestroy {
     this.storageService.config$.subscribe((config) => {
       this.categories = [...config.categories].sort((a, b) => a.order - b.order);
       this.rootUrls = [...(config.urls ?? [])].sort((a, b) => a.order - b.order);
+      this.pins = collectPins(this.categories, this.rootUrls);
       if (this.selectedCategoryId()) {
         this.selectedCategory = config.categories.find((c) => c.id === this.selectedCategoryId()) ?? null;
         this.categoryUrls = this.selectedCategory ? [...this.selectedCategory.urls].sort((a, b) => a.order - b.order) : [];

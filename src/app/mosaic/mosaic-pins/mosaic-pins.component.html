@@ -1,0 +1,31 @@
+@if (pinViews.length > 0) {
+  <section class="pins">
+    <h2 class="pins-title">
+      <mat-icon>push_pin</mat-icon>
+      {{ 'mmn.mosaic.pins.title' | translate }}
+    </h2>
+    <div class="pins-list">
+      @for (pin of pinViews; track pin.url.id) {
+        <div class="pin" role="button" [class.is-active]="activeIndex() === $index" [attr.data-nav-index]="$index" [matTooltip]="pin.url.url" (mouseenter)="selectItem($index)" (click)="openPin(pin, $event.ctrlKey || $event.metaKey)">
+          @if (pin.faviconUrl) {
+            <img [src]="pin.faviconUrl" class="pin-favicon" alt="" />
+          } @else {
+            <mat-icon class="pin-favicon">language</mat-icon>
+          }
+          <span class="pin-text">
+            <span class="pin-title">{{ pin.url.title }}</span>
+            @if (pin.categoryName) {
+              <span class="pin-category">{{ pin.categoryName }}</span>
+            }
+          </span>
+          @if (pin.url.scenarioId) {
+            <span class="pin-scenario"></span>
+          }
+          <button mat-icon-button class="pin-remove" [matTooltip]="'mmn.mosaic.pin.remove' | translate" (click)="unpin(pin, $event)">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      }
+    </div>
+  </section>
+}
