@@ -1,6 +1,7 @@
 import { IUserAction } from '../../src/app/spy-http/models/UserAction';
 import { applyRecordMenuState, handleRecordMenuEvent, launchUIRecorderHandler } from './uirecorder';
 import { setRecordMenuHiddenForCapture } from './utils/recordMenu';
+import { setAnnotatorHiddenForCapture } from './utils/screenshotAnnotator';
 import * as lightboxImg from './utils/imageviewer';
 import * as jsonViewer from './utils/jsonViewer';
 import { addMouseCoordinates, removeMouseCoordinates } from './utils/mouse';
@@ -795,6 +796,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (iframeHide) iframeHide.style.display = 'none';
         // Menu d'actions et bandeaux de l'enregistrement : jamais sur une capture
         setRecordMenuHiddenForCapture(true);
+        setAnnotatorHiddenForCapture(true);
         show = false;
         setTimeout(() => {
           chrome.runtime.sendMessage(
@@ -820,6 +822,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const iframeShow = document.getElementById('iframeTuello');
         if (iframeShow) iframeShow.style.display = '';
         setRecordMenuHiddenForCapture(false);
+        setAnnotatorHiddenForCapture(false);
       }
       sendResponse();
       break;

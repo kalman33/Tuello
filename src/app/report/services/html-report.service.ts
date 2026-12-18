@@ -8,6 +8,7 @@ import { ActionType } from '../../spy-http/models/ActionType';
 import { ComparisonResult } from '../../spy-http/models/ComparisonResult';
 import { ConsoleLogEntry } from '../../spy-http/models/ConsoleLogEntry';
 import { Record } from '../../spy-http/models/Record';
+import { ScreenshotAnnotation } from '../../spy-http/models/ScreenshotAnnotation';
 
 /** Largeur d'affichage (CSS) des captures dans le rapport, voir `.action-image`. */
 const REPORT_IMAGE_DISPLAY_WIDTH = 600;
@@ -87,7 +88,7 @@ export class HtmlReportService {
       sections.push(this.buildConsoleSection(record.consoleLogs));
     }
     if (comparisonResults?.length) {
-      sections.push(await this.buildComparisonSection(comparisonResults));
+      sections.push(await this.buildComparisonSection(comparisonResults, record.actions ?? []));
     }
 
     const html = this.buildDocument(sections.join('\n'));
@@ -202,8 +203,9 @@ ${this.buildImageZoomScript()}
       let body: string;
 
       if (imageData) {
-        // Capture "avant" (clic) : repère dessiné si on connaît la position du clic.
-        const optimized = action.screenshotMarker ? await this.drawScreenshotWithMarker(imageData, action.screenshotMarker, REPORT_IMAGE_MAX_WIDTH) : await this.optimizeImageForReport(imageData, REPORT_IMAGE_MAX_WIDTH);
+        // Capture "avant" (clic) : repère dessiné si on connaît la position du clic. Capture
+        // annotée : cadres et tracés de l'utilisateur.
+        const optimized = action.screenshotMarker ? await this.drawScreenshotWithMarker(imageData, action.screenshotMarker, REPORT_IMAGE_MAX_WIDTH) : await this.optimizeImageForReport(imageData, REPORT_IMAGE_MAX_WIDTH, action.annotations);
         body = `<img class="action-image tuello-zoomable" src="${optimized}" alt="" />`;
       } else {
         const text = this.actionSummaryText(action);
@@ -671,12 +673,15 @@ function tuelloHttpSearchKeydown(event) {
 </details>`;
   }
 
-  private async buildComparisonSection(comparisonResults: ComparisonResult[]): Promise<string> {
+  private async buildComparisonSection(comparisonResults: ComparisonResult[], actions: Action[]): Promise<string> {
     const parts: string[] = [];
 
     for (const result of comparisonResults) {
-      const candidates: Array<{ label: string; src?: string }> = [
-        { label: this.translate.instant('mmn.report.comparison.reference'), src: result.comparisonImage },
+      // La comparaison a porté sur les images brutes ; les annotations ne sont ajoutées qu'à
+      // l'affichage de la référence, la capture sur laquelle elles ont été posées.
+      const annotations = actions.find((action) => action.id === result.actionId)?.annotations;
+      const candidates: Array<{ label: string; src?: string; annotations?: ScreenshotAnnotation[] }> = [
+        { label: this.translate.instant('mmn.report.comparison.reference'), src: result.comparisonImage, annotations },
         { label: this.translate.instant('mmn.report.comparison.actual'), src: result.actualImage },
         { label: this.translate.instant('mmn.report.comparison.diff'), src: result.compareResult?.imageDataUrl }
       ];
@@ -684,7 +689,7 @@ function tuelloHttpSearchKeydown(event) {
       const figures: string[] = [];
       for (const candidate of candidates) {
         if (!candidate.src) continue;
-        const optimized = await this.optimizeImageForReport(candidate.src, REPORT_COMPARISON_IMAGE_MAX_WIDTH);
+        const optimized = await this.optimizeImageForReport(candidate.src, REPORT_COMPARISON_IMAGE_MAX_WIDTH, candidate.annotations);
         figures.push(`<figure><figcaption>${this.escapeHtml(candidate.label)}</figcaption><img class="tuello-zoomable" src="${optimized}" alt="" /></figure>`);
       }
 
@@ -814,8 +819,32 @@ function tuelloHttpSearchKeydown(event) {
    * (voir `.action-image`) : la résolution supplémentaire sert à la netteté (écrans retina) et au
    * zoom au clic (voir `buildImageZoomScript`).
    */
-  private optimizeImageForReport(dataUrl: string, maxWidthPx: number): Promise<string> {
-    return this.renderImageForReport(dataUrl, maxWidthPx);
+  private optimizeImageForReport(dataUrl: string, maxWidthPx: number, annotations?: ScreenshotAnnotation[]): Promise<string> {
+    return this.renderImageForReport(dataUrl, maxWidthPx, Array.isArray(annotations) && annotations.length ? (ctx) => this.drawAnnotations(ctx, annotations) : undefined);
+  }
+
+  /** Dessine les cadres et tracés au pinceau, dont les positions sont des fractions de l'image. */
+  private drawAnnotations(ctx: CanvasRenderingContext2D, annotations: ScreenshotAnnotation[]): void {
+    const { width, height } = ctx.canvas;
+    const scale = Math.max(1, width / REPORT_IMAGE_DISPLAY_WIDTH);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    for (const annotation of annotations) {
+      ctx.beginPath();
+      if (annotation?.type === 'rect') {
+        ctx.roundRect(annotation.x * width, annotation.y * height, annotation.width * width, annotation.height * height, 3 * scale);
+      } else if (annotation?.type === 'brush' && Array.isArray(annotation.points)) {
+        annotation.points.forEach(([x, y]) => ctx.lineTo(x * width, y * height));
+      }
+      // Liseré blanc sous le trait rouge : visible quel que soit le fond de la page
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 4 * scale;
+      ctx.stroke();
+      ctx.strokeStyle = '#e02424';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.stroke();
+    }
   }
 
   /**

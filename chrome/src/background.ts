@@ -1030,7 +1030,7 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
       senderResponse(addTestStart(sender.tab?.id));
       break;
     case 'SCREENSHOT_ACTION':
-      addScreenShot(sender.tab.id, msg.value).then((ret) => senderResponse());
+      addScreenShot(sender.tab.id, msg.value, msg.annotations).then((added) => senderResponse(added));
       break;
     case 'COMMENT_ACTION':
       addComment(msg.value, sender.tab?.id);

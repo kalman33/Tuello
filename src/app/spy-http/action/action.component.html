@@ -25,6 +25,9 @@
     </div>
     <div fxFlex="50%">
       <img style="display: block; width: 50px; height: 50px" (click)="chromeExtentionUtilsService.openImageViewer(action?.data)" [src]="action?.data" alt="Screenshot" />
+      @if (action.annotations?.length) {
+        <mat-icon class="annotated" [matTooltip]="'mmn.record-menu.annotate.badge' | translate">brush</mat-icon>
+      }
     </div>
   }
 

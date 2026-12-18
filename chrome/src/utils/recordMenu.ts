@@ -14,10 +14,9 @@
  *   page ni les écouteurs de l'enregistreur (posés sur `document`) ne les reçoivent.
  */
 
-export type RecordMenuActionId = 'screenshot' | 'comment' | 'label' | 'image' | 'assertText' | 'assertVisible' | 'testStart';
+export type RecordMenuActionId = 'screenshot' | 'annotate' | 'comment' | 'label' | 'image' | 'assertText' | 'assertVisible' | 'testStart';
 
-export interface RecordMenuItem {
-  id: RecordMenuActionId;
+interface RecordMenuEntry {
   /** Libellé affiché au centre du menu au survol */
   label: string;
   /** Précision affichée sous le libellé (raccourci direct, « puis cliquez l'élément »...) */
@@ -26,10 +25,23 @@ export interface RecordMenuItem {
   icon: string;
 }
 
+export interface RecordMenuAction extends RecordMenuEntry {
+  id: RecordMenuActionId;
+}
+
+/** Entrée qui ouvre un sous-menu à la place du menu, au même endroit */
+export interface RecordMenuGroup extends RecordMenuEntry {
+  children: RecordMenuAction[];
+}
+
+export type RecordMenuItem = RecordMenuAction | RecordMenuGroup;
+
 export interface RecordMenuTexts {
   title: string;
   subtitle: string;
   footer: string;
+  /** Pied du sous-menu : Échap y ramène au menu principal */
+  groupFooter: string;
 }
 
 const HOST_ID = 'tuello-record-menu';
@@ -130,10 +142,14 @@ let container: HTMLDivElement | null = null;
 let noticeEl: HTMLDivElement | null = null;
 
 let items: RecordMenuItem[] = [];
+/** Entrées du menu principal, à rétablir en quittant un sous-menu */
+let rootItems: RecordMenuItem[] = [];
+/** Sous-menu affiché, null dans le menu principal */
+let openGroup: RecordMenuGroup | null = null;
 let itemEls: HTMLElement[] = [];
 let centerEl: HTMLElement | null = null;
 let pointerEl: HTMLElement | null = null;
-let texts: RecordMenuTexts = { title: 'Tuello', subtitle: '', footer: '' };
+let texts: RecordMenuTexts = { title: 'Tuello', subtitle: '', footer: '', groupFooter: '' };
 let onSelect: ((id: RecordMenuActionId) => void) | null = null;
 let onClose: (() => void) | null = null;
 let isToggleKey: (e: { key: string; code: string; altKey: boolean; shiftKey: boolean }) => boolean = () => false;
@@ -189,6 +205,7 @@ function render(): void {
     return;
   }
   container.innerHTML = '';
+  container.classList.remove('open');
   container.style.setProperty('--x', `${center.x}px`);
   container.style.setProperty('--y', `${center.y}px`);
 
@@ -229,7 +246,7 @@ function render(): void {
 
   const footer = document.createElement('div');
   footer.className = 'footer';
-  footer.textContent = texts.footer;
+  footer.textContent = openGroup ? texts.groupFooter : texts.footer;
   menu.appendChild(footer);
 
   updateCenter();
@@ -248,7 +265,9 @@ function updateCenter(): void {
   }
   const item = items[hovered];
   centerEl.classList.toggle('idle', !item);
-  centerEl.innerHTML = item ? `<div class="label">${escapeHtml(item.label)}</div><div class="detail">${escapeHtml(item.detail)}</div>` : `<div class="label">${escapeHtml(texts.title)}</div><div class="detail">${escapeHtml(texts.subtitle)}</div>`;
+  centerEl.innerHTML = item
+    ? `<div class="label">${escapeHtml(item.label)}</div><div class="detail">${escapeHtml(item.detail)}</div>`
+    : `<div class="label">${escapeHtml(openGroup?.label ?? texts.title)}</div><div class="detail">${escapeHtml(texts.subtitle)}</div>`;
   itemEls.forEach((el, index) => el.classList.toggle('active', index === hovered));
 }
 
@@ -280,10 +299,31 @@ function hoverFromPoint(clientX: number, clientY: number): void {
 
 function select(index: number): void {
   const item = items[index];
+  if (item && 'children' in item) {
+    showGroup(item);
+    return;
+  }
   const handler = onSelect;
   closeRecordMenu();
-  if (item && handler) {
+  if (item && 'id' in item && handler) {
     handler(item.id);
+  }
+}
+
+/** Affiche un sous-menu à la place du menu, ou le menu principal (null) */
+function showGroup(group: RecordMenuGroup | null): void {
+  openGroup = group;
+  items = group ? group.children : rootItems;
+  hovered = -1;
+  render();
+}
+
+/** Quitte le sous-menu, ou ferme le menu principal */
+function back(): void {
+  if (openGroup) {
+    showGroup(null);
+  } else {
+    closeRecordMenu();
   }
 }
 
@@ -299,13 +339,14 @@ function pointerGuard(e: Event): void {
   swallow(e);
   const mouse = e as MouseEvent;
   if (e.type === 'contextmenu') {
-    closeRecordMenu();
-  } else if (e.type === 'click' && mouse.button === 0) {
+    back();
+    // detail > 1 : le second clic d'un double-clic choisirait à l'aveugle dans le sous-menu
+  } else if (e.type === 'click' && mouse.button === 0 && mouse.detail <= 1) {
     hoverFromPoint(mouse.clientX, mouse.clientY);
     if (hovered >= 0) {
       select(hovered);
     } else {
-      closeRecordMenu();
+      back();
     }
   }
 }
@@ -367,6 +408,8 @@ export function openRecordMenu(options: OpenRecordMenuOptions): void {
     closeRecordMenu();
   }
   items = options.items;
+  rootItems = options.items;
+  openGroup = null;
   texts = options.texts;
   onSelect = options.onSelect;
   onClose = options.onClose ?? null;
@@ -416,8 +459,12 @@ export function handleRecordMenuKey(e: { key: string; code: string; altKey: bool
   if (!menuOpen) {
     return;
   }
-  if (e.key === 'Escape' || isToggleKey(e)) {
+  if (isToggleKey(e)) {
     closeRecordMenu();
+    return;
+  }
+  if (e.key === 'Escape') {
+    back();
     return;
   }
   // `code` plutôt que `key` : sur un clavier AZERTY les chiffres demandent Maj

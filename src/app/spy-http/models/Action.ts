@@ -3,6 +3,7 @@
  */
 import { IUserAction } from './UserAction';
 import { ActionType } from './ActionType';
+import { ScreenshotAnnotation } from './ScreenshotAnnotation';
 
 export class Action {
   id: string;
@@ -23,6 +24,9 @@ export class Action {
     viewportWidth: number;
     viewportHeight: number;
   };
+  /** Cadres et tracés au pinceau posés sur une capture. Absents de `data`, qui sert de référence
+   * à la comparaison des rejeux : dessinés uniquement dans le rapport HTML. */
+  public annotations?: ScreenshotAnnotation[];
 
   constructor(timeDiff: number, actionType: ActionType, action: IUserAction, data?: any) {
     this.id = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);

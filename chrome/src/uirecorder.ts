@@ -1,6 +1,7 @@
 /**
  * Listener des post message provenant de contentscript
  */
+import { ScreenshotAnnotation } from '../../src/app/spy-http/models/ScreenshotAnnotation';
 import { ImageType } from '../../src/app/spy-http/models/UserAction';
 import { UserAction } from './models/UserAction';
 import { convertElementToBase64, findImageHover } from './utils/imageRecorder';
@@ -17,6 +18,7 @@ import { addFrameOffsetListener, removeFrameOffsetListener, resolveTopPageCoordi
 import { captureAssertion } from './utils/playwrightCapture';
 import { formatShortcut, getPlatform } from './utils/platform';
 import { destroyRecordMenu, handleRecordMenuKey, isRecordMenuOpen, openRecordMenu, RecordMenuActionId, RecordMenuItem, setRecordMenuArmedNotice, setRecordMenuHiddenForCapture, showRecordMenuHint } from './utils/recordMenu';
+import { destroyAnnotator, isAnnotating, openAnnotator } from './utils/screenshotAnnotator';
 
 interface KeyboardShortcut {
   key: string;
@@ -195,6 +197,7 @@ function removeListeners() {
   armedMode = null;
   menuOpenInTop = false;
   destroyRecordMenu();
+  destroyAnnotator();
   for (const type of MENU_KEY_EVENTS) {
     window.removeEventListener(type, menuKeyGuard, true);
   }
@@ -354,7 +357,8 @@ function recordByLabel(target: HTMLElement) {
   );
 }
 
-function takeScreenshot() {
+/** @param annotations tracés à joindre à la capture, sans jamais y figurer */
+function takeScreenshot(annotations?: ScreenshotAnnotation[]) {
   const isPopupVisible = document.getElementById('iframeTuello') && document.getElementById('iframeTuello').style.display !== 'none' ? true : false;
   // L'astuce ou le bandeau du menu d'actions ne doivent pas figurer sur la capture
   const isTop = window.self === window.top;
@@ -364,13 +368,15 @@ function takeScreenshot() {
   chrome.runtime.sendMessage(
     {
       action: 'SCREENSHOT_ACTION',
-      value: isPopupVisible
+      value: isPopupVisible,
+      annotations
     },
-    () => {
+    (added) => {
+      void chrome.runtime.lastError;
       if (isTop) {
         setRecordMenuHiddenForCapture(false);
       }
-      lightbox.open({ content: 'Capture OK', autocCloseMs: 800 });
+      lightbox.open(added ? { content: 'Capture OK', autocCloseMs: 800 } : { content: 'Capture KO', autocCloseMs: 2500 });
     }
   );
 }
@@ -400,6 +406,23 @@ function keyboardListener(e) {
       () => {}
     );
   }
+}
+
+/** Cadre ou pinceau sur la page, puis capture d'écran à laquelle les tracés sont joints */
+function annotateScreenshot() {
+  openAnnotator({
+    texts: {
+      hint: t('mmn.record-menu.annotate.hint', 'Draw on the page, or click an element to frame it'),
+      rect: t('mmn.record-menu.annotate.rect', 'Frame'),
+      brush: t('mmn.record-menu.annotate.brush', 'Brush'),
+      undo: t('mmn.record-menu.annotate.undo', 'Undo'),
+      move: t('mmn.record-menu.annotate.move', 'Move the bar to the top / bottom'),
+      cancel: t('mmn.record-menu.annotate.cancel', 'Cancel (Esc)'),
+      validate: t('mmn.record-menu.annotate.validate', 'Capture (Enter)')
+    },
+    onValidate: (annotations) => afterRepaint(() => takeScreenshot(annotations)),
+    onCancel: () => showToast(t('mmn.record-menu.armed.cancelled', 'Tuello: cancelled'))
+  });
 }
 
 function openCommentForm() {
@@ -468,13 +491,16 @@ const MENU_KEY_EVENTS = ['keydown', 'keypress', 'keyup'];
 /** Un clic « visé » est entièrement confisqué : la page ne doit voir aucun de ses événements */
 const ARMED_POINTER_EVENTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'];
 
-const MENU_ICONS: Record<RecordMenuActionId, string> = {
+const MENU_ICONS: Record<RecordMenuActionId | 'playwright', string> = {
   screenshot: '<circle cx="12" cy="13" r="3.2"/><path d="M9 3 7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>',
+  annotate: '<path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z"/>',
   comment: '<path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>',
   label: '<path d="M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z"/>',
   image: '<path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>',
   assertText: '<path d="M12.45 16h2.09L9.43 3H7.57L2.46 16h2.09l1.12-3h5.64l1.14 3zm-6.02-5L8.5 5.48 10.57 11H6.43zm15.16.59-8.09 8.09L9.83 16l-1.41 1.41 5.09 5.09L23 13l-1.41-1.41z"/>',
   assertVisible: '<path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>',
+  playwright:
+    '<path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm-2 14-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/>',
   testStart: '<path d="M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z"/>'
 };
 
@@ -511,6 +537,7 @@ function buildMenuItems(): RecordMenuItem[] {
       detail: shortcutText(screenshotKeyboardShortcut.key),
       icon: MENU_ICONS.screenshot
     },
+    { id: 'annotate', label: t('mmn.record-menu.annotate', 'Annotated screenshot'), detail: t('mmn.record-menu.annotate.detail', 'frame or brush'), icon: MENU_ICONS.annotate },
     {
       id: 'comment',
       label: t('mmn.spy-http.tabs.shortcuts.add.comment', 'Add comment'),
@@ -519,9 +546,16 @@ function buildMenuItems(): RecordMenuItem[] {
     },
     { id: 'label', label: t('mmn.record-menu.label', 'Record by label'), detail: nextClick, icon: MENU_ICONS.label },
     { id: 'image', label: t('mmn.record-menu.image', 'Record by image'), detail: nextClick, icon: MENU_ICONS.image },
-    { id: 'assertText', label: t('mmn.record-menu.assert-text', 'Check a text'), detail: nextClick, icon: MENU_ICONS.assertText },
-    { id: 'assertVisible', label: t('mmn.record-menu.assert-visible', 'Check an element is visible'), detail: nextClick, icon: MENU_ICONS.assertVisible },
-    { id: 'testStart', label: t('mmn.record-menu.test-start', 'The test starts here'), detail: t('mmn.record-menu.test-start.detail', 'Playwright export'), icon: MENU_ICONS.testStart }
+    {
+      label: t('mmn.record-menu.playwright', 'Playwright test'),
+      detail: t('mmn.record-menu.playwright.detail', 'checks, test start'),
+      icon: MENU_ICONS.playwright,
+      children: [
+        { id: 'assertText', label: t('mmn.record-menu.assert-text', 'Check a text'), detail: nextClick, icon: MENU_ICONS.assertText },
+        { id: 'assertVisible', label: t('mmn.record-menu.assert-visible', 'Check an element is visible'), detail: nextClick, icon: MENU_ICONS.assertVisible },
+        { id: 'testStart', label: t('mmn.record-menu.test-start', 'The test starts here'), detail: t('mmn.record-menu.test-start.detail', 'Playwright export'), icon: MENU_ICONS.testStart }
+      ]
+    }
   ];
 }
 
@@ -627,6 +661,9 @@ function requestMenuOpen() {
 }
 
 function openMenuAt(x: number, y: number) {
+  if (isAnnotating()) {
+    return;
+  }
   // Ouvrir le menu annule un clic visé en attente
   broadcastMenuState({ open: true, armed: null });
   openRecordMenu({
@@ -636,7 +673,8 @@ function openMenuAt(x: number, y: number) {
     texts: {
       title: 'Tuello',
       subtitle: t('mmn.record-menu.subtitle', 'Point to an action'),
-      footer: t('mmn.record-menu.footer', 'Move toward an action and click · 1 to 7 · Esc to close')
+      footer: t('mmn.record-menu.footer', 'Move toward an action and click · 1 to 6 · Esc to close'),
+      groupFooter: t('mmn.record-menu.group-footer', 'Move toward an action and click · 1 to 3 · Esc to go back')
     },
     onSelect: runMenuAction,
     onClose: () => broadcastMenuState({ open: false }),
@@ -652,7 +690,10 @@ function afterRepaint(callback: () => void) {
 function runMenuAction(id: RecordMenuActionId) {
   switch (id) {
     case 'screenshot':
-      afterRepaint(takeScreenshot);
+      afterRepaint(() => takeScreenshot());
+      break;
+    case 'annotate':
+      annotateScreenshot();
       break;
     case 'comment':
       openCommentForm();
@@ -698,8 +739,8 @@ function menuKeyGuard(e: KeyboardEvent) {
   if (!e.isTrusted) {
     return;
   }
-  // Menu ouvert dans cette même frame : il intercepte lui-même le clavier
-  if (window.self === window.top && isRecordMenuOpen()) {
+  // Menu ou outil d'annotation ouvert dans cette même frame : il intercepte lui-même le clavier
+  if (window.self === window.top && (isRecordMenuOpen() || isAnnotating())) {
     return;
   }
   if (menuOpenInTop && window.self !== window.top) {

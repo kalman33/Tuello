@@ -4,6 +4,7 @@ import { Action } from '../../../src/app/spy-http/models/Action';
 import { ConsoleLogEntry } from '../../../src/app/spy-http/models/ConsoleLogEntry';
 import { ActionType } from '../../../src/app/spy-http/models/ActionType';
 import { Record } from '../../../src/app/spy-http/models/Record';
+import { ScreenshotAnnotation } from '../../../src/app/spy-http/models/ScreenshotAnnotation';
 import { IUserAction } from '../../../src/app/spy-http/models/UserAction';
 import { WindowSize } from '../../../src/app/spy-http/models/WindowSize';
 import { IFrame } from '../models/IFrame';
@@ -588,7 +589,8 @@ export async function addUserAction(userAction: IUserAction, tabId: number, fram
   }
 }
 
-export function addScreenShot(tabId: number, isPopupVisible: boolean): Promise<boolean> {
+/** @param annotations tracés de l'utilisateur, gardés à côté de l'image : elle reste la référence des rejeux */
+export function addScreenShot(tabId: number, isPopupVisible: boolean, annotations?: ScreenshotAnnotation[]): Promise<boolean> {
   const state = getState(tabId);
 
   return new Promise((resolve) => {
@@ -628,6 +630,9 @@ export function addScreenShot(tabId: number, isPopupVisible: boolean): Promise<b
 
       const action = new Action(delay, ActionType.SCREENSHOT, null, imgData);
       action.timestamp = now;
+      if (annotations?.length) {
+        action.annotations = annotations;
+      }
 
       state.record!.actions.push(action);
       state.lastAction = action;
