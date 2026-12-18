@@ -52,6 +52,22 @@
           <mat-icon class="tab-icon">list</mat-icon>
           {{ 'mmn.spy-http.tabs.records' | translate }}
         </ng-template>
+        @if (actions?.length && !spyActif && !playing) {
+          <div class="compaction">
+            <span class="compaction-label" [matTooltip]="'mmn.spy-http.compaction.help' | translate">
+              <mat-icon>speed</mat-icon>
+              {{ 'mmn.spy-http.compaction.label' | translate }}
+            </span>
+            <mat-button-toggle-group [value]="compactionLevel" (change)="setCompactionLevel($event.value)" [hideSingleSelectionIndicator]="true" [attr.aria-label]="'mmn.spy-http.compaction.label' | translate">
+              @for (level of compactionLevels; track level) {
+                <mat-button-toggle [value]="level">
+                  {{ 'mmn.spy-http.compaction.level.' + level | translate }}
+                  <span class="compaction-seconds">{{ compactedSeconds(level) }} s</span>
+                </mat-button-toggle>
+              }
+            </mat-button-toggle-group>
+          </div>
+        }
         @if (actions) {
           <mat-list cdkDropList [cdkDropListData]="actions" (cdkDropListDropped)="onTaskDrop($event)">
             @for (action of actions; track action.id; let i = $index) {

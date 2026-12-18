@@ -305,11 +305,17 @@ export class Player {
     this.launchAction('PAUSE');
   }
 
-  /** Attente de la cible après le délai enregistré, pour les actions qui savent la reconnaître */
-  private setGraceWait(action: Action | undefined): void {
-    this.nextWaitIsGrace = true;
-    this.nextRelocateAfterMs = undefined;
-    this.nextMaxWaitMs = action && !notAccelerableReason(action) ? TARGET_GRACE_MS : undefined;
+  /**
+   * Attente de la cible après le délai de l'action, pour les actions qui savent la reconnaître.
+   * Délai compacté : l'action part plus tôt qu'à l'enregistrement, avec les mêmes précautions
+   * que le rejeu accéléré. Le temps retiré par le compactage reste disponible pour l'attente.
+   */
+  private setTargetWait(action: Action | undefined): void {
+    const removedMs = Math.max((action?.recordedDelay ?? 0) - (action?.delay ?? 0), 0);
+    const canWait = !!action && !notAccelerableReason(action);
+    this.nextWaitIsGrace = !(canWait && removedMs > 0);
+    this.nextRelocateAfterMs = this.nextWaitIsGrace ? undefined : removedMs;
+    this.nextMaxWaitMs = canWait ? removedMs + TARGET_GRACE_MS : undefined;
   }
 
   private startTimeout(): void {
@@ -323,7 +329,7 @@ export class Player {
 
     // Reprise (lancement, fin de navigation, PLAY après PAUSE) : toujours le délai enregistré
     const currentAction = this.initialActions[this.count];
-    this.setGraceWait(currentAction);
+    this.setTargetWait(currentAction);
     if (currentAction && this.count > 0) {
       this.logFastReplay(`${this.describeAction(this.count)} : délai enregistré conservé (${currentAction.delay} ms), reprise après une navigation ou une pause`);
     }
@@ -634,16 +640,18 @@ export class Player {
     if (this.fastReplay && nextAction) {
       const refusal = fastReplayRefusal(this.initialActions, this.count, delay);
       if (!refusal) {
-        this.nextMaxWaitMs = delay - FAST_REPLAY_MIN_DELAY_MS + TARGET_GRACE_MS;
+        // Délai compacté : c'est le délai d'origine qui borne l'attente
+        const recordedDelay = Math.max(delay, nextAction.recordedDelay ?? 0);
+        this.nextMaxWaitMs = recordedDelay - FAST_REPLAY_MIN_DELAY_MS + TARGET_GRACE_MS;
         this.nextWaitIsGrace = false;
-        this.nextRelocateAfterMs = delay - FAST_REPLAY_MIN_DELAY_MS;
+        this.nextRelocateAfterMs = recordedDelay - FAST_REPLAY_MIN_DELAY_MS;
         this.timeoutId = setTimeout(() => this.treatAction(), FAST_REPLAY_MIN_DELAY_MS);
         return;
       }
       this.logFastReplay(`${this.describeAction(this.count)} : délai enregistré conservé (${delay} ms), ${refusal}`);
     }
 
-    this.setGraceWait(nextAction);
+    this.setTargetWait(nextAction);
     this.timeoutId = setTimeout(() => this.treatAction(), delay);
   }
 

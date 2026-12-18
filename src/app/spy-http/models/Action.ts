@@ -12,6 +12,9 @@ export class Action {
   public userAction: IUserAction;
   public data: any; // pour les images
   public delay = 0;
+  /** Délai d'origine (ms) quand `delay` a été compacté : permet d'y revenir, et sert au rejeu
+   * d'attente maximale si la page n'est pas prête. Absent si le délai est celui enregistré. */
+  public recordedDelay?: number;
   /** Horodatage absolu de création (Date.now()), pour entrelacer actions et requêtes HTTP par ordre chronologique dans le rapport. */
   public timestamp?: number;
   /** Position du clic (coordonnées de page) + géométrie de défilement/viewport au moment de la

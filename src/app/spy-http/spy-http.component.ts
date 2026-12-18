@@ -7,6 +7,7 @@ import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
@@ -32,6 +33,7 @@ import { ChromeExtentionUtilsService } from '../core/utils/chrome-extention-util
 import { formatDate } from '../core/utils/date-utils';
 import { HttpReturn } from '../recorder-http/models/http.return';
 import { ActionComponent } from './action/action.component';
+import { COMPACTION_LEVELS, CompactionLevel, compactDelays, currentLevel, totalDelay } from './delay-compaction/delay-compaction';
 import { ExportChoice, ExportDialogComponent, ExportDialogData } from './export-dialog/export-dialog.component';
 import { findStartUrl, isLocalHost } from './playwright-export/playwright-export';
 import { PlaywrightExportDialogComponent, PlaywrightExportDialogData } from './playwright-export/playwright-export-dialog.component';
@@ -55,6 +57,8 @@ import { RecorderHistoryService } from './services/recorder-history.service';
     ExtendedModule,
     MatButton,
     MatIconButton,
+    MatButtonToggle,
+    MatButtonToggleGroup,
     MatTooltip,
     MatIcon,
     MatTabGroup,
@@ -83,6 +87,7 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   playing = false;
   /** Durée du dernier rejeu terminé (ms), écrite par le player du background */
   playDurationMs: number | null = null;
+  readonly compactionLevels = COMPACTION_LEVELS;
   pausable: PausableObservable<Action>;
   actions: Action[];
   pausedAction = 0;
@@ -224,7 +229,28 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
 
   /** Durée du dernier rejeu en secondes, au dixième, dans le format de la langue courante */
   get playDurationSeconds(): string {
-    return ((this.playDurationMs ?? 0) / 1000).toLocaleString(this.translate.currentLang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return this.formatSeconds(this.playDurationMs ?? 0);
+  }
+
+  private formatSeconds(ms: number): string {
+    return (ms / 1000).toLocaleString(this.translate.currentLang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
+
+  /** Niveau de compactage des délais affichés, null s'ils ont été retouchés depuis */
+  get compactionLevel(): CompactionLevel | null {
+    return currentLevel(this.actions);
+  }
+
+  /** Total des délais de l'enregistrement à ce niveau, en secondes */
+  compactedSeconds(level: CompactionLevel): string {
+    return this.formatSeconds(totalDelay(this.actions, level));
+  }
+
+  /** Réduit les délais entre les actions (niveau 0 : délais enregistrés) */
+  setCompactionLevel(level: CompactionLevel) {
+    this.clearPlayDuration();
+    this.actions = compactDelays(this.actions, level);
+    this.saveActionsOnLocalStorage();
   }
 
   /** La durée affichée ne concerne plus le scénario courant (nouveau rejeu, enregistrement, autre scénario) */
@@ -606,7 +632,12 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   }
 
   modifyAction(tuple: [number, Action]) {
-    this.actions[tuple[0]] = tuple[1];
+    const [index, action] = tuple;
+    // Délai saisi à la main : il devient la nouvelle référence du compactage
+    if (action.delay !== this.actions[index]?.delay) {
+      delete action.recordedDelay;
+    }
+    this.actions[index] = action;
     // on sauvegarde
     this.saveActionsOnLocalStorage();
   }
@@ -629,6 +660,7 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
     if (index >= 0) {
       if (this.actions[index]) {
         this.actions[index].delay = 10;
+        delete this.actions[index].recordedDelay;
       }
       // on sauvegarde
       this.saveActionsOnLocalStorage();

@@ -227,3 +227,26 @@ mmn-spy-http .button-row {
     }
   }
 }
+
+/* Vitesse de rejeu : compactage des délais, proposé une fois l'enregistrement terminé */
+mmn-spy-http .compaction {
+  --mat-standard-button-toggle-height: 36px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px 4px;
+
+  .compaction-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+  }
+
+  .compaction-seconds {
+    margin-left: 4px;
+    font-size: 12px;
+    opacity: 0.7;
+  }
+}

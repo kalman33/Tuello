@@ -536,6 +536,10 @@ export async function addUserAction(userAction: IUserAction, tabId: number, fram
         state.lastAction.userAction.scrollX = userAction.scrollX;
         state.lastAction.userAction.scrollY = userAction.scrollY;
         state.lastAction.delay = state.lastAction.delay + delay;
+        // Enregistrement repris après un compactage : le délai d'origine suit
+        if (state.lastAction.recordedDelay !== undefined) {
+          state.lastAction.recordedDelay += delay;
+        }
       } else {
         state.record.actions.push(action);
         state.lastAction = action;
