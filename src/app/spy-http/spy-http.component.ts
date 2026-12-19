@@ -24,7 +24,6 @@ import { getKeyCode } from 'chrome/src/utils/utils';
 import { buildResizeOnCurrentScreen } from 'chrome/src/utils/windowPlacement';
 import { saveAs } from 'file-saver';
 import { Subscription, take } from 'rxjs';
-import { PausableObservable } from 'rxjs-pausable';
 import { JsonViewerComponent } from '../core/json-viewer/json-viewer.component';
 import { Scenario } from '../core/scenarios/scenario.models';
 import { ScenarioStorageService } from '../core/scenarios/scenario-storage.service';
@@ -88,7 +87,6 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   /** Durée du dernier rejeu terminé (ms), écrite par le player du background */
   playDurationMs: number | null = null;
   readonly compactionLevels = COMPACTION_LEVELS;
-  pausable: PausableObservable<Action>;
   actions: Action[];
   pausedAction = 0;
   screenshot = 'S';
