@@ -76,7 +76,7 @@
                   cdkDrag
                   [index]="i"
                   [action]="action"
-                  class="animated lightSpeedIn"
+                  class="animate__animated animate__lightSpeedInRight"
                   [ngClass]="{ selected: playerService.pausedActionNumber === i }"
                   (delete)="deleteAction($event)"
                   (duplicate)="duplicateAction($event)"

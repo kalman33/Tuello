@@ -4,6 +4,12 @@
 @use 'animate.css/animate.min.css' as *;
 @use './themes/default-theme' as *;
 
+// animate.css fige la dernière image (fill-mode « both ») : son transform
+// écraserait celui posé par cdkDrag et bloquerait le déplacement visuel des actions
+.animate__animated.animate__lightSpeedInRight {
+  animation-fill-mode: backwards;
+}
+
 html,
 body {
   height: 100%;

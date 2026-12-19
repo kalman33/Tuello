@@ -38,7 +38,7 @@
       @if (dataLoaded) {
         <mat-accordion [multi]="false">
           @for (element of tagsService.elements; track element; let i = $index) {
-            <mat-expansion-panel class="animated lightSpeedIn">
+            <mat-expansion-panel class="animate__animated animate__lightSpeedInRight">
               <mat-expansion-panel-header>
                 <mat-panel-title class="tag-panel-title">{{ element.display }}</mat-panel-title>
               </mat-expansion-panel-header>

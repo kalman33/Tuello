@@ -44,7 +44,7 @@
       <mat-list id="guide-track-results" [mmnSelectTrack]="selectedTrackId">
         @for (track of tracks; track track.id; let i = $index) {
           <mat-list-item [class.selected]="isSelected(track)">
-            <mmn-track-detail [id]="'list-' + track.id" [index]="i" [track]="track" [dataDisplay]="_trackDataDisplay" [dataDisplayType]="_trackDataDisplayType" class="animated lightSpeedIn"></mmn-track-detail>
+            <mmn-track-detail [id]="'list-' + track.id" [index]="i" [track]="track" [dataDisplay]="_trackDataDisplay" [dataDisplayType]="_trackDataDisplayType" class="animate__animated animate__lightSpeedInRight"></mmn-track-detail>
           </mat-list-item>
         }
       </mat-list>

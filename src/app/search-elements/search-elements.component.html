@@ -58,7 +58,7 @@
       <mat-list>
         @for (element of elements; track $index) {
           <mat-list-item>
-            <mmn-element [index]="$index" [element]="element" class="animated lightSpeedIn" (delete)="deleteElement($event)" (colorChange)="changeColor($event.index, $event.color)"></mmn-element>
+            <mmn-element [index]="$index" [element]="element" class="animate__animated animate__lightSpeedInRight" (delete)="deleteElement($event)" (colorChange)="changeColor($event.index, $event.color)"></mmn-element>
           </mat-list-item>
         }
       </mat-list>
