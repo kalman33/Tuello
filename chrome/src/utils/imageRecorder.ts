@@ -1,5 +1,5 @@
 import { ImageType, IUserAction } from '../../../src/app/spy-http/models/UserAction';
-import domtoimage from 'dom-to-image';
+import { domToPng } from 'modern-screenshot';
 import { comparePngDataUrls, readPng } from './imageCompare';
 
 /** Cache des images trouvées pour éviter les recherches répétées */
@@ -107,7 +107,7 @@ const VOLATILE_STATE_SELECTOR = ':hover, :focus, :focus-within, :active';
 
 /**
  * Vrai si le rendu de l'élément dépend de l'interaction en cours (survol, focus).
- * dom-to-image recopiant le style CALCULÉ, capturer dans cet état produit une
+ * modern-screenshot recopiant le style CALCULÉ, capturer dans cet état produit une
  * référence que l'on ne retrouvera jamais au rejeu, où l'élément est au repos.
  */
 function hasVolatileRenderState(element: HTMLElement): boolean {
@@ -187,10 +187,12 @@ export async function convertElementToBase64(element: HTMLElement, forceNeutralR
       return drawToDataUrl(corsImage as unknown as CanvasImageSource, corsImage.naturalWidth, corsImage.naturalHeight);
     }
   } else {
-    // Utilisation de dom-to-image pour les autres éléments HTML
+    // Utilisation de modern-screenshot pour les autres éléments HTML (il rend correctement
+    // la copie hors écran, contrairement à dom-to-image qui produisait une image vide)
     const snapshot = forceNeutralRender || hasVolatileRenderState(element) ? createNeutralSnapshot(element) : null;
     try {
-      return await domtoimage.toPng(snapshot ? snapshot.node : element);
+      // Marge neutralisée comme dans la copie : sinon elle décale et tronque le rendu direct
+      return await domToPng(snapshot ? snapshot.node : element, { timeout: IMAGE_LOAD_TIMEOUT_MS, style: { margin: '0' } });
     } catch (error) {
       throw new Error("Erreur lors de la conversion de l'élément HTML en image");
     } finally {

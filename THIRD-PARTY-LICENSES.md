@@ -41,11 +41,6 @@ This project uses the following open source packages:
 - Copyright: Daniel Eden
 - https://github.com/animate-css/animate.css
 
-## dom-to-image
-- License: MIT
-- Copyright: Anatolii Saienko
-- https://github.com/tsayen/dom-to-image
-
 ## file-saver
 - License: MIT
 - Copyright: Eli Grey
@@ -55,6 +50,11 @@ This project uses the following open source packages:
 - License: MIT
 - Copyright: Pieroxy
 - https://github.com/pieroxy/lz-string
+
+## modern-screenshot
+- License: MIT
+- Copyright: wxm
+- https://github.com/qq15725/modern-screenshot
 
 ## pixelmatch
 - License: ISC
