@@ -436,16 +436,13 @@ mmn-mosaic-tile.cdk-drag:active {
   cursor: grabbing;
 }
 
+/* Ombre et pointillé : posés sur le bloc visible, dans mosaic-tile.component.scss */
 mmn-mosaic-tile.cdk-drag-preview {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-  border-radius: 8px;
   opacity: 0.95;
 }
 
 mmn-mosaic-tile.cdk-drag-placeholder {
   opacity: 0.3;
-  border: 2px dashed #417182;
-  border-radius: 8px;
 }
 
 .cdk-drag-animating {

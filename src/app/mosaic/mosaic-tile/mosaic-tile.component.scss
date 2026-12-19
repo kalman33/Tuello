@@ -96,6 +96,21 @@
   }
 }
 
+/* Glisser-déposer : sur le bloc arrondi et non sur l'hôte, qui le dépasse en bas
+   (padding de .tile-wrapper) et n'a pas ses arrondis */
+:host(.cdk-drag-preview) .tile {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+:host(.cdk-drag-placeholder) .tile {
+  /* outline plutôt que border : le bloc garde exactement sa taille */
+  outline: 2px dashed #417182;
+  outline-offset: -2px;
+  box-shadow: none;
+  /* Annule le décalage du survol, le pointeur étant au-dessus */
+  transform: none;
+}
+
 .tile-preview {
   width: 100%;
   height: 140px;
