@@ -140,14 +140,14 @@ Open source : https://github.com/kalman33/Tuello
 - **Site web officiel** : https://github.com/kalman33/Tuello
 - **URL d'assistance** : https://github.com/kalman33/Tuello/issues
 
-## 6. Vidéo YouTube (60–90 s) — storyboard
+## 6. Vidéo YouTube — storyboard
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
 
 Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées) :
 
-- EN : https://youtu.be/cD2-SGo95Vs
-- FR : https://youtu.be/3GS4qKZyuRo
+- EN : https://youtu.be/MsssYtRtAKs
+- FR : https://youtu.be/_dsh3bS33jQ
 
 La vidéo est tournée automatiquement par un script Playwright, qui sert `demo/` en local et filme l'extension buildée :
 
@@ -157,7 +157,8 @@ npm install --no-save playwright && npx playwright install chromium   # une fois
 node store-assets/demo-video.mjs en    # ou fr → store-assets/out/video/demo-<lang>.{webm,mp4}
 ```
 
-Environ 95 s : mocks, track analytics, enregistrement et rejeu avec régression visuelle, rapport HTML, mosaïque, écran de
+Environ 2 min 20 : mocks, track analytics, recherche d'éléments, enregistrement (menu circulaire, capture annotée,
+vérification Playwright), vitesse de rejeu, rejeu avec régression visuelle, rapport HTML, mosaïque, écran de
 fin. Le MP4 (H.264, début coupé) nécessite `ffmpeg` ; le dossier `out/video` est ignoré par git. Le script affiche la
 durée de chaque scène : si l'une s'éternise (API dummyjson lente), relancer.
 

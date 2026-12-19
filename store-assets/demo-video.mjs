@@ -30,7 +30,12 @@ const CAPTIONS = {
   edit: { en: 'Edit the JSON…', fr: 'Modifiez le JSON…' },
   mock: { en: '…turn mocks on: the page uses your data', fr: '…activez les mocks : la page utilise vos données' },
   track: { en: 'Track analytics calls as you click', fr: 'Suivez les appels analytics à chaque clic' },
+  search: { en: 'Find any element on the page: attribute, text, tag, CSS', fr: 'Trouvez n’importe quel élément : attribut, texte, balise, CSS' },
   spyRecord: { en: 'Record a user journey', fr: 'Enregistrez un parcours utilisateur' },
+  menu: { en: 'Alt+Shift+M: every recording action under your cursor', fr: 'Alt+Maj+M : toutes les actions sous votre curseur' },
+  annotate: { en: 'Annotate a screenshot: frame or brush', fr: 'Annotez une capture : cadre ou pinceau' },
+  assert: { en: 'Add a check, ready for Playwright', fr: 'Ajoutez une vérification, prête pour Playwright' },
+  speed: { en: 'Pick the replay speed', fr: 'Choisissez la vitesse de rejeu' },
   spyStop: { en: 'Every step is captured', fr: 'Chaque étape est capturée' },
   release: { en: 'A new release ships…', fr: 'Une nouvelle version est livrée…' },
   replay: { en: 'Replay the journey in one click', fr: 'Rejouez le parcours en un clic' },
@@ -91,7 +96,7 @@ let currentCaption = null;
 async function caption(page, key) {
   currentCaption = key;
   await page.evaluate(
-    (text) => {
+    ([text, bottom]) => {
       let el = document.getElementById('tuello-demo-caption');
       if (!el) {
         el = document.createElement('div');
@@ -103,10 +108,99 @@ async function caption(page, key) {
         document.body.appendChild(el);
       }
       el.textContent = text;
+      el.style.bottom = bottom;
       el.style.opacity = text ? '1' : '0';
     },
-    key ? CAPTIONS[key][lang] : ''
+    // Au-dessus de la barre d'outils d'annotation
+    [key ? CAPTIONS[key][lang] : '', key === 'annotate' ? '96px' : '32px']
   );
+}
+
+/**
+ * Curseur dessiné dans la page : Playwright n'en filme aucun, or le menu circulaire se pilote à la
+ * souris. Injecté dans chaque frame (panneau compris), en popover pour passer au-dessus de l'UI de Tuello.
+ */
+function installCursor() {
+  let cursor = null;
+  const hide = () => cursor && (cursor.style.opacity = '0');
+  window.__hideDemoCursor = hide;
+  window.addEventListener(
+    'mousemove',
+    (e) => {
+      // Entrée dans une iframe, qui dessine son propre curseur
+      if (e.target instanceof HTMLIFrameElement) {
+        hide();
+        return;
+      }
+      if (!cursor?.isConnected) {
+        cursor = document.createElement('div');
+        cursor.id = 'tuello-demo-cursor';
+        cursor.popover = 'manual';
+        cursor.style.cssText = 'position:fixed;inset:0 auto auto 0;margin:0;padding:0;border:0;background:none;overflow:visible;width:26px;height:26px;pointer-events:none;opacity:0;transition:transform .12s ease-out';
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '26');
+        svg.setAttribute('height', '26');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M3 1.5v18l4.8-4.4 3 7 3.2-1.4-3-6.8h6.6z');
+        path.setAttribute('fill', '#111');
+        path.setAttribute('stroke', '#fff');
+        path.setAttribute('stroke-width', '1.6');
+        svg.append(path);
+        cursor.append(svg);
+        document.documentElement.append(cursor);
+        cursor.showPopover();
+      }
+      cursor.style.transform = `translate(${e.clientX - 3}px, ${e.clientY - 2}px)`;
+      cursor.style.opacity = '1';
+    },
+    true
+  );
+  document.addEventListener('mouseleave', hide, true);
+}
+
+/** Déplacement visible du curseur jusqu'à un point de la fenêtre. */
+let mouseAt = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 };
+async function glide(page, x, y, ms = 450) {
+  const from = mouseAt;
+  const steps = Math.max(4, Math.round(ms / 25));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const eased = t * t * (3 - 2 * t);
+    await page.mouse.move(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased);
+    await pause(page, 12);
+  }
+  mouseAt = { x, y };
+}
+
+/** Amène le curseur sur l'élément, puis clique. */
+async function tap(page, locator) {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  await glide(page, box.x + box.width / 2, box.y + box.height / 2);
+  await pause(page, 150);
+  await page.mouse.click(mouseAt.x, mouseAt.y);
+}
+
+/** Ni sous-titre ni curseur sur une capture de référence : ils ressortiraient dans la comparaison. */
+async function clearStage(page) {
+  await caption(page, null);
+  await page.evaluate(() => window.__hideDemoCursor?.());
+  await pause(page, 500);
+}
+
+/** Menu circulaire d'enregistrement (chrome/src/utils/recordMenu.ts), ouvert sous le curseur. */
+async function openRecordMenu(page) {
+  await focusPage(page);
+  await page.keyboard.press('Alt+Shift+KeyM');
+  await page.locator('#tuello-record-menu .item').first().waitFor();
+  await pause(page, 700);
+}
+
+/** Vise une entrée du menu : la première est en haut, puis dans le sens des aiguilles d'une montre. */
+async function pointAt(page, center, index, count) {
+  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+  await glide(page, center.x + Math.cos(angle) * 100, center.y + Math.sin(angle) * 100, 260);
 }
 
 /**
@@ -240,6 +334,9 @@ async function sceneMocks(sw, page, panel) {
     throw new Error(`Le mock ne s'est pas appliqué : ${text}`);
   }
   await pause(page, 3000);
+  // Mocks coupés : le rejeu ne les applique pas, le total du panier vérifié (sceneReplay) serait différent
+  await panel.locator('#guide-recorder-mock').click();
+  await pause(page, 300);
   return panel;
 }
 
@@ -265,6 +362,52 @@ async function sceneTrack(sw, page, panel) {
   return panel;
 }
 
+async function pickOption(page, panel, select, index) {
+  await tap(page, select);
+  const option = panel.locator('mat-option').nth(index);
+  await option.waitFor();
+  await pause(page, 500);
+  await tap(page, option);
+  await pause(page, 400);
+}
+
+async function sceneSearch(sw, page, panel) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  panel = await reload(sw, page);
+  await caption(page, 'search');
+  await goTo(panel, page, 'search');
+  await scrollTo(page, '#products');
+  const type = panel.locator('.search-type mat-select');
+  const input = panel.locator('#search-input');
+
+  // Types proposés : balise, attribut, texte, sélecteur CSS
+  await pickOption(page, panel, type, 1);
+  await typeInto(page, input, 'data-track');
+  await tap(page, panel.locator('#guide-search-add'));
+  await pause(page, 700);
+  await tap(page, panel.locator('#guide-search-toggle button'));
+  await page.locator('[id^="tuello-search-"]').first().waitFor();
+  await pause(page, 1600);
+
+  await pickOption(page, panel, type, 2);
+  await typeInto(page, input, 'In stock');
+  await tap(page, panel.locator('#guide-search-add'));
+  await pause(page, 2000);
+
+  // Panneau fermé : les cadres restent sur la page, et de nouveaux apparaissent au défilement
+  await tap(page, panel.locator('.toolbar-action:has(mat-icon:text("close"))').first());
+  await pause(page, 900);
+  await page.mouse.wheel(0, 420);
+  await pause(page, 2200);
+  const found = await page.locator('[id^="tuello-search-"]').count();
+  if (found < 8) {
+    throw new Error(`Recherche d'éléments incomplète : ${found} cadres`);
+  }
+  await sw.evaluate(() => chrome.storage.local.set({ searchElementsActivated: false, tuelloElements: [] }));
+  await pause(page, 400);
+  return openPanel(sw, page);
+}
+
 async function sceneReplay(sw, page, panel) {
   // Page propre (sans les pastilles du Track) pour la capture de référence
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -274,12 +417,48 @@ async function sceneReplay(sw, page, panel) {
   await pause(page, 600);
   await panel.locator('#guide-spy-record').click();
   await pause(page, 1200);
-  // Capture de référence (Alt+Maj+S), comparée au rejeu : sans sous-titre, sinon il ressort dans le diff
-  await caption(page, null);
-  await pause(page, 500);
-  await focusPage(page);
-  await page.keyboard.press('Alt+Shift+KeyS');
-  await pause(page, 1500);
+
+  // Menu circulaire : on survole ses 6 entrées, puis on choisit la capture annotée
+  await caption(page, 'menu');
+  const menuCenter = { x: 760, y: 400 };
+  await glide(page, menuCenter.x, menuCenter.y, 600);
+  await openRecordMenu(page);
+  await pause(page, 700);
+  for (const index of [0, 1, 2, 3, 4, 5, 0, 1]) {
+    await pointAt(page, menuCenter, index, 6);
+    await pause(page, index === 0 ? 450 : 600);
+  }
+  await page.mouse.click(mouseAt.x, mouseAt.y);
+
+  // Cadre d'un clic, trait au pinceau. La capture sert aussi de référence au rejeu : les tracés
+  // n'y figurent pas, ils ne sont dessinés que dans le rapport.
+  const annotator = page.locator('#tuello-screenshot-annotator');
+  await annotator.waitFor({ state: 'attached' });
+  await caption(page, 'annotate');
+  await pause(page, 900);
+  await tap(page, page.locator('#hero-promo strong'));
+  await pause(page, 900);
+  await tap(page, annotator.locator('button[data-action=brush]'));
+  await pause(page, 400);
+  // Bouton entouré à main levée
+  const cta = await page.locator('#shop-now').boundingBox();
+  const around = (i) => {
+    const angle = -2.2 + (i * 2.1 * Math.PI) / 36;
+    const radius = 1 + i / 500;
+    return [cta.x + cta.width / 2 + Math.cos(angle) * (cta.width / 2 + 28) * radius, cta.y + cta.height / 2 + Math.sin(angle) * (cta.height / 2 + 16) * radius];
+  };
+  await glide(page, ...around(0));
+  await page.mouse.down();
+  for (let i = 1; i <= 36; i++) {
+    await page.mouse.move(...around(i));
+    await pause(page, 18);
+  }
+  await page.mouse.up();
+  mouseAt = { x: around(36)[0], y: around(36)[1] };
+  await pause(page, 1300);
+  await clearStage(page);
+  await page.keyboard.press('Enter');
+  await pause(page, 1800);
   await caption(page, 'spyRecord');
 
   const addButtons = page.locator('#product-grid li button');
@@ -289,7 +468,25 @@ async function sceneReplay(sw, page, panel) {
   await addButtons.nth(3).click();
   await pause(page, 700);
   await page.locator('#cart-link').click();
-  await pause(page, 1000);
+  await pause(page, 1200);
+
+  // Sous-menu « Test Playwright » → « Vérifier un texte » → clic sur le total du panier
+  await caption(page, 'assert');
+  const totalBox = await page.locator('#cart-total').boundingBox();
+  const assertCenter = { x: Math.max(totalBox.x + 60, 260), y: Math.min(Math.max(totalBox.y, 220), 520) };
+  await glide(page, assertCenter.x, assertCenter.y);
+  await openRecordMenu(page);
+  await pointAt(page, assertCenter, 5, 6);
+  await pause(page, 600);
+  await page.mouse.click(mouseAt.x, mouseAt.y);
+  await pause(page, 900);
+  await pointAt(page, assertCenter, 0, 3);
+  await pause(page, 700);
+  await page.mouse.click(mouseAt.x, mouseAt.y);
+  await pause(page, 900);
+  await tap(page, page.locator('#cart-total'));
+  await pause(page, 1600);
+  await caption(page, 'spyRecord');
   await typeInto(page, page.locator('#name'), 'Ada Lovelace');
   await typeInto(page, page.locator('#email'), 'ada@example.com');
   await typeInto(page, page.locator('#address'), '12 Analytical Street');
@@ -307,6 +504,10 @@ async function sceneReplay(sw, page, panel) {
   if (actions < 8) {
     throw new Error(`Enregistrement incomplet : ${actions} actions`);
   }
+
+  await caption(page, 'speed');
+  await tap(page, panel.locator('.compaction mat-button-toggle button').nth(2));
+  await pause(page, 2000);
 
   // Bascule « release v2 » du footer, faite à la vue de tous (hors enregistrement)
   await caption(page, 'release');
@@ -329,7 +530,14 @@ async function sceneReplay(sw, page, panel) {
   await pause(page, 5000);
   await caption(page, 'replay');
   // Fin du rejeu : Tuello affiche lui-même les résultats de la comparaison
-  await panel.locator('button:has(mat-icon:text("code"))').waitFor({ timeout: 60000 });
+  // (ou rouvre le panneau sur l'action en pause, si une cible est introuvable)
+  const results = panel.locator('button:has(mat-icon:text("code"))');
+  const paused = panel.locator('mat-list-item:not(:first-child) mmn-action.selected'); // la 1re action l'est toujours
+  await results.or(paused).first().waitFor({ timeout: 45000 });
+  if (await paused.count()) {
+    const index = await panel.locator('mmn-action').evaluateAll((els) => els.findIndex((e) => e.classList.contains('selected')));
+    throw new Error(`Rejeu en pause sur l'action ${index} : ${await paused.first().innerText()}`);
+  }
   await caption(page, 'diff');
   console.log('Différence visuelle :', (await panel.locator('td.mat-column-misMatchPercentage').first().textContent())?.trim());
   await pause(page, 1800);
@@ -412,7 +620,7 @@ function exportMp4(webm) {
 
 const server = await serveDemo();
 const url = `http://127.0.0.1:${server.address().port}/`;
-const workDir = join(tmpdir(), `tuello-demo-video-${Date.now()}`);
+const workDir = join(tmpdir(), `tuello-demo-video-${lang}-${Date.now()}`);
 
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium',
@@ -425,6 +633,7 @@ const context = await chromium.launchPersistentContext('', {
 
 try {
   await hideBrandedProducts(context);
+  await context.addInitScript(installCursor);
   let [sw] = context.serviceWorkers();
   sw ??= await context.waitForEvent('serviceworker');
   // Pas d'écran d'accueil ni de visite guidée, langue de l'interface Tuello
@@ -449,10 +658,20 @@ try {
 
   const t0 = Date.now();
   const step = (name) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s  ${name}`);
-  panel = await sceneMocks(sw, page, panel);
-  step('mocks');
-  panel = await sceneTrack(sw, page, panel);
-  step('track');
+  // Mise au point : SKIP=mocks,track,search passe directement aux scènes suivantes
+  const skip = (process.env.SKIP ?? '').split(',');
+  if (!skip.includes('mocks')) {
+    panel = await sceneMocks(sw, page, panel);
+    step('mocks');
+  }
+  if (!skip.includes('track')) {
+    panel = await sceneTrack(sw, page, panel);
+    step('track');
+  }
+  if (!skip.includes('search')) {
+    panel = await sceneSearch(sw, page, panel);
+    step('recherche');
+  }
   panel = await sceneReplay(sw, page, panel);
   step('rejeu');
   await sceneReport(sw, page, panel, workDir);
@@ -473,7 +692,7 @@ try {
   await mkdir(outDir, { recursive: true });
   await context
     .pages()[0]
-    ?.screenshot({ path: join(outDir, 'error.png') })
+    ?.screenshot({ path: join(outDir, `error-${lang}.png`) })
     .catch(() => {});
   await context.close();
   throw e;
