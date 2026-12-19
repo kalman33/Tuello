@@ -1,14 +1,12 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
-    
-    "target": "es5",
+    "target": "es2017",
     "module": "es2015",
     "sourceMap": false,
-    "types": ["../@types/chrome"],
-    "typeRoots": ["../node_modules/@types"],
-    "downlevelIteration": true,
-    "moduleResolution": "node",
+    "strict": false,
+    "types": ["chrome"],
+    "moduleResolution": "bundler",
     "lib": ["webworker", "es2017", "dom", "ES2021.String", "ES2021.WeakRef"]
   }
 }

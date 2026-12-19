@@ -1,7 +1,7 @@
 import { enableProdMode, importProvidersFrom, inject, provideAppInitializer } from '@angular/core';
 
 import { OverlayModule } from '@angular/cdk/overlay';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 import { BrowserModule, bootstrapApplication } from '@angular/platform-browser';
 import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
 import { provideAnimations } from '@angular/platform-browser/animations';
@@ -45,7 +45,7 @@ bootstrapApplication(AppComponent, {
     }),
     PlayerService,
     provideAnimations(),
-    provideHttpClient(withInterceptorsFromDi()),
+    provideHttpClient(withXhr(), withInterceptorsFromDi()),
     // Apparence par defaut des champs de formulaire : contour (au lieu de "fill")
     { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { appearance: 'outline' } }
   ]

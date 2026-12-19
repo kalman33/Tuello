@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideTranslateService } from '@ngx-translate/core';
@@ -19,7 +19,7 @@ chrome.storage.local.get(['language'], (result) => {
         })
       }),
       provideAnimations(),
-      provideHttpClient()
+      provideHttpClient(withXhr())
     ]
   }).catch((err) => console.error(err));
 });
