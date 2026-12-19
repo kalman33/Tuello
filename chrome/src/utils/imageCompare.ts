@@ -6,13 +6,9 @@
  *  - pixelmatch exige deux buffers de dimensions strictement identiques,
  *    d'où le redimensionnement du candidat plutôt qu'un simple abandon ;
  *  - pixelmatch construit une vue Uint32Array sur le buffer, dont l'offset doit
- *    être aligné sur 4 octets (ce qui n'est pas garanti avec les Buffer pngjs).
+ *    être aligné sur 4 octets.
  */
-import { PNG } from 'pngjs/browser';
 import pixelmatch from 'pixelmatch';
-import { Buffer } from 'buffer';
-
-export const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 
 export interface PngImage {
   data: Uint8Array;
@@ -42,15 +38,6 @@ export interface CompareResult {
   rescaled: boolean;
   /** Pixels RGBA de l'image de différence (dimensions width × height), si withDiff */
   diffData: Uint8Array | null;
-}
-
-/**
- * Décode une image PNG encodée en data URL (ou en base64 brut)
- */
-export function readPng(dataUrl: string): PngImage {
-  const base64 = dataUrl.startsWith(PNG_DATA_URL_PREFIX) ? dataUrl.slice(PNG_DATA_URL_PREFIX.length) : dataUrl.slice(dataUrl.indexOf(',') + 1);
-  const png = PNG.sync.read(Buffer.from(base64, 'base64'));
-  return { data: png.data, width: png.width, height: png.height };
 }
 
 /**
@@ -131,11 +118,4 @@ export function comparePngImages(reference: PngImage, candidate: PngImage, optio
     rescaled,
     diffData
   };
-}
-
-/**
- * Compare deux images fournies en data URL
- */
-export function comparePngDataUrls(referenceDataUrl: string, candidateDataUrl: string, options: CompareOptions = {}): CompareResult {
-  return comparePngImages(readPng(referenceDataUrl), readPng(candidateDataUrl), options);
 }

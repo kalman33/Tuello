@@ -1,6 +1,6 @@
 /**
- * Décodage et encodage d'images par le navigateur, utilisables dans le service worker.
- * Nettement plus rapides que pngjs (JavaScript pur) sur une capture plein écran retina.
+ * Décodage et encodage d'images par le navigateur, utilisables dans le service worker
+ * comme dans le content script.
  */
 import type { PngImage } from './imageCompare';
 
@@ -18,10 +18,20 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Sans `fetch(dataUrl)` : dans une page, la CSP (connect-src) du site pourrait le bloquer */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(',');
+  const binary = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: /^data:([^;,]+)/.exec(dataUrl)?.[1] ?? 'image/png' });
+}
+
 /** Pixels RGBA d'une image en data URL, sans conversion de couleurs (elle fausserait une comparaison) */
 export async function decodeImage(dataUrl: string): Promise<PngImage> {
-  const blob = await (await fetch(dataUrl)).blob();
-  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none' });
+  const bitmap = await createImageBitmap(dataUrlToBlob(dataUrl), { colorSpaceConversion: 'none' });
   const { width, height } = bitmap;
   const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
   context.drawImage(bitmap, 0, 0);

@@ -34,7 +34,7 @@
             },
             "styles": ["src/styles.scss", "node_modules/vanilla-jsoneditor/themes/jse-theme-dark.css"],
             "scripts": [],
-            "allowedCommonJsDependencies": ["file-saver", "jsoneditor", "buffer", "pixelmatch", "pngjs/browser"],
+            "allowedCommonJsDependencies": ["file-saver", "jsoneditor"],
             "browser": "src/main.ts"
           },
           "configurations": {

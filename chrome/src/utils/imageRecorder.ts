@@ -1,6 +1,7 @@
 import { ImageType, IUserAction } from '../../../src/app/spy-http/models/UserAction';
 import { domToPng } from 'modern-screenshot';
-import { comparePngDataUrls, readPng } from './imageCompare';
+import { decodeImage } from './imageCodec';
+import { comparePngImages, PngImage } from './imageCompare';
 
 /** Cache des images trouvées pour éviter les recherches répétées */
 const cache: Map<string, HTMLElement> = new Map();
@@ -102,6 +103,13 @@ function drawToDataUrl(source: CanvasImageSource, width: number, height: number)
   return canvas.toDataURL('image/png');
 }
 
+/**
+ * Ramène l'élément à l'origine de l'image. modern-screenshot ne retire qu'une partie des styles
+ * en ligne : sans ça, la position hors écran de la copie (ou celle de l'élément) peut subsister
+ * et donner une image vide, et la marge décale et tronque le rendu.
+ */
+const RENDER_STYLE: Partial<CSSStyleDeclaration> = { position: 'relative', inset: 'auto', margin: '0' };
+
 /** Etats de rendu volatils : le style calculé dépend alors de la position de la souris ou du focus */
 const VOLATILE_STATE_SELECTOR = ':hover, :focus, :focus-within, :active';
 
@@ -134,6 +142,13 @@ function createNeutralSnapshot(element: HTMLElement): { node: HTMLElement; dispo
     return null;
   }
 
+  // Elément tourné ou mis à l'échelle : le rectangle est le cadre extérieur APRÈS transformation.
+  // La copie étant transformée à son tour, il lui faut la taille de mise en page. Sinon on garde
+  // le rectangle, offsetWidth/offsetHeight étant arrondis à l'entier.
+  const transformed = Math.abs(rect.width - element.offsetWidth) > 1 || Math.abs(rect.height - element.offsetHeight) > 1;
+  const width = transformed ? element.offsetWidth : rect.width;
+  const height = transformed ? element.offsetHeight : rect.height;
+
   // cloneNode ne recopie pas un shadow root : la copie serait vide, on garde l'original
   if (element.shadowRoot) {
     return null;
@@ -147,8 +162,8 @@ function createNeutralSnapshot(element: HTMLElement): { node: HTMLElement; dispo
   style.setProperty('top', '0', 'important');
   style.setProperty('margin', '0', 'important');
   style.setProperty('box-sizing', 'border-box', 'important');
-  style.setProperty('width', `${rect.width}px`, 'important');
-  style.setProperty('height', `${rect.height}px`, 'important');
+  style.setProperty('width', `${width}px`, 'important');
+  style.setProperty('height', `${height}px`, 'important');
   // Sans ça, la copie hérite d'une transition en cours et le rendu dépend de l'instant de capture
   style.setProperty('transition', 'none', 'important');
   style.setProperty('animation', 'none', 'important');
@@ -191,8 +206,7 @@ export async function convertElementToBase64(element: HTMLElement, forceNeutralR
     // la copie hors écran, contrairement à dom-to-image qui produisait une image vide)
     const snapshot = forceNeutralRender || hasVolatileRenderState(element) ? createNeutralSnapshot(element) : null;
     try {
-      // Marge neutralisée comme dans la copie : sinon elle décale et tronque le rendu direct
-      return await domToPng(snapshot ? snapshot.node : element, { timeout: IMAGE_LOAD_TIMEOUT_MS, style: { margin: '0' } });
+      return await domToPng(snapshot ? snapshot.node : element, { timeout: IMAGE_LOAD_TIMEOUT_MS, style: RENDER_STYLE });
     } catch (error) {
       throw new Error("Erreur lors de la conversion de l'élément HTML en image");
     } finally {
@@ -271,6 +285,15 @@ async function searchInDomOptimized(action: IUserAction): Promise<HTMLElement | 
     console.warn(`Tuello: recherche limitée aux ${MAX_ELEMENTS_TO_TEST} éléments les plus probables`);
   }
 
+  // Décodée une seule fois pour tous les candidats. Illisible, aucun d'eux ne peut correspondre.
+  let reference: PngImage;
+  try {
+    reference = await decodeImage(action.value);
+  } catch (error) {
+    console.warn("Tuello: l'image enregistrée est illisible:", error);
+    return null;
+  }
+
   const deadline = Date.now() + SEARCH_TIME_BUDGET_MS;
   let bestScore = Number.POSITIVE_INFINITY;
   let bestElement: HTMLElement | null = null;
@@ -286,7 +309,7 @@ async function searchInDomOptimized(action: IUserAction): Promise<HTMLElement | 
 
     try {
       const dataUrl = await convertElementToBase64(element);
-      const { difference, rescaled } = compareImages(action.value, dataUrl);
+      const { difference, rescaled } = await compareImages(reference, dataUrl);
       tested++;
 
       if (difference < bestScore) {
@@ -305,7 +328,7 @@ async function searchInDomOptimized(action: IUserAction): Promise<HTMLElement | 
     }
   }
 
-  logSearchFailure(action, elementsToTest.length, tested, bestScore, bestElement, bestDataUrl);
+  logSearchFailure(action, reference, elementsToTest.length, tested, bestScore, bestElement, bestDataUrl);
 
   return null;
 }
@@ -314,22 +337,14 @@ async function searchInDomOptimized(action: IUserAction): Promise<HTMLElement | 
  * Trace détaillée en cas d'échec : c'est ce qui permet de distinguer
  * un problème de sélection des candidats d'un problème de rendu de l'image
  */
-function logSearchFailure(action: IUserAction, candidateCount: number, tested: number, bestScore: number, bestElement: HTMLElement | null, bestDataUrl: string | null): void {
-  let referenceSize = 'illisible';
-  try {
-    const reference = readPng(action.value);
-    referenceSize = `${reference.width}x${reference.height}`;
-  } catch {
-    // on garde 'illisible' : l'image enregistrée elle-même pose problème
-  }
-
+function logSearchFailure(action: IUserAction, reference: PngImage, candidateCount: number, tested: number, bestScore: number, bestElement: HTMLElement | null, bestDataUrl: string | null): void {
   console.warn('Tuello: aucune correspondance trouvée pour cette image', {
     candidats: candidateCount,
     testés: tested,
     meilleurÉcart: Number.isFinite(bestScore) ? `${bestScore.toFixed(2)}%` : 'n/a',
     meilleurÉlément: bestElement ? `${bestElement.tagName.toLowerCase()} ${bestElement.clientWidth}x${bestElement.clientHeight}` : 'aucun',
     tailleAffichéeRecherchée: `${action.clientWidth}x${action.clientHeight}`,
-    tailleImageEnregistrée: referenceSize,
+    tailleImageEnregistrée: `${reference.width}x${reference.height}`,
     typeEnregistré: action.imageType ?? 'non défini',
     nbImagesDansLaPage: document.images.length,
     url: window.location.href,
@@ -344,11 +359,11 @@ function logSearchFailure(action: IUserAction, candidateCount: number, tested: n
  * Compare deux images et retourne le pourcentage de différence
  * ainsi que l'information "l'image candidate a dû être redimensionnée"
  */
-function compareImages(dataUrl1: string, dataUrl2: string): { difference: number; rescaled: boolean } {
+async function compareImages(reference: PngImage, candidateDataUrl: string): Promise<{ difference: number; rescaled: boolean }> {
   try {
     // Pas d'image de différence : on n'a besoin que du pourcentage, générer le PNG
     // de diff coûterait une allocation par élément testé.
-    const result = comparePngDataUrls(dataUrl1, dataUrl2, {
+    const result = comparePngImages(reference, await decodeImage(candidateDataUrl), {
       threshold: 0.1,
       aspectRatioTolerance: ASPECT_RATIO_TOLERANCE
     });

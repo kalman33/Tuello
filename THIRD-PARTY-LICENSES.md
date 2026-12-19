@@ -61,19 +61,10 @@ This project uses the following open source packages:
 - Copyright: Mapbox
 - https://github.com/mapbox/pixelmatch
 
-## pngjs
-- License: MIT
-- https://github.com/lukeapage/pngjs
-
 ## json5
 - License: MIT
 - Copyright: Aseem Kishore
 - https://github.com/json5/json5
-
-## buffer
-- License: MIT
-- Copyright: Feross Aboukhadijeh
-- https://github.com/feross/buffer
 
 ## tslib
 - License: 0BSD
