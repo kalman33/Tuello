@@ -163,6 +163,7 @@
   "mmn.spy-http.button.import": "Importer",
   "mmn.spy-http.button.results": "Résultats",
   "mmn.spy-http.play.duration": "Rejoué en {{seconds}} secondes",
+  "mmn.spy-http.play.comparing": "Tuello : comparaison des captures ({{current}}/{{total}})",
   "mmn.spy-http.compaction.label": "Vitesse de rejeu",
   "mmn.spy-http.compaction.help": "Réduit les temps d'attente entre les actions. Les délais enregistrés sont conservés : « Origine » les rétablit. Durées hors temps de chargement des pages.",
   "mmn.spy-http.compaction.level.0": "Origine",

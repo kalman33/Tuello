@@ -13,6 +13,7 @@ import { run } from './utils/uiplayer';
 import { captureAssertion, captureInitialState, trackContextMenuTarget } from './utils/playwrightCapture';
 import { showToast } from './utils/toast';
 import { hideComment, showComment } from './utils/commentBanner';
+import { hideReplayLoader, showReplayLoader } from './utils/replayLoader';
 import { displayEffect, setVerboseLogging } from './utils/utils';
 import { loadCompressedMultiple } from './utils/compression';
 import { IFRAME_OFFSET_PX, IFRAME_WIDTH_PX } from './utils/constants';
@@ -31,6 +32,9 @@ let verboseMode: boolean | undefined;
  * lire (de façon asynchrone) les réponses HTTP de l'enregistrement.
  */
 const PLAY_HTTP_MOCK_KEY = 'TUELLO_PLAY_HTTP_MOCK';
+/** Démarrage du panneau : attente maximale, et intervalle entre deux essais */
+const PANEL_READY_TIMEOUT_MS = 10000;
+const PANEL_RETRY_MS = 200;
 /** Clé du storage où le panneau dépose les réponses HTTP de l'enregistrement rejoué */
 const PLAY_HTTP_RECORDS_KEY = 'uiPlayHttpRecords';
 
@@ -517,6 +521,27 @@ function showIframe(): void {
   });
 }
 
+/**
+ * Transmet les résultats de comparaison au panneau, en réessayant tant qu'il ne les a pas
+ * reçus : il vient d'être recréé si le rejeu se termine par un changement de page.
+ */
+function sendComparisonResults(comparisonResults: unknown[]): void {
+  const deadline = Date.now() + PANEL_READY_TIMEOUT_MS;
+  let received = false;
+  const send = () => {
+    if (received || Date.now() > deadline) {
+      return;
+    }
+    chrome.runtime.sendMessage({ action: 'SHOW_COMPARISON_RESULTS', value: comparisonResults }, (response) => {
+      received = received || (!chrome.runtime.lastError && response === true);
+    });
+    // Pas dans le callback : sans panneau pour répondre, le service worker garde le canal
+    // ouvert et le callback n'est jamais appelé
+    setTimeout(send, PANEL_RETRY_MS);
+  };
+  send();
+}
+
 function activate() {
   // Réactiver le listener mousedown (supprimé lors de la désactivation)
   addMousedownListener();
@@ -797,6 +822,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Menu d'actions et bandeaux de l'enregistrement : jamais sur une capture
         setRecordMenuHiddenForCapture(true);
         setAnnotatorHiddenForCapture(true);
+        hideReplayLoader();
         show = false;
         setTimeout(() => {
           chrome.runtime.sendMessage(
@@ -978,6 +1004,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (window.self === window.top) {
         // le bandeau de commentaire ne doit pas survivre à la fin du rejeu
         hideComment();
+        hideReplayLoader();
         // SHOW
         showIframe();
 
@@ -1006,16 +1033,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         );
 
         if (message.value?.comparisonResults?.length > 0) {
-          // settimeout permet à tuello de s'afficher et permettre d'ecouter ce message
-          setTimeout(() => {
-            chrome.runtime.sendMessage(
-              {
-                action: 'SHOW_COMPARISON_RESULTS',
-                value: message.value.comparisonResults
-              },
-              () => {}
-            );
-          }, 1);
+          sendComparisonResults(message.value.comparisonResults);
         }
       }
       sendResponse();
@@ -1029,6 +1047,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case 'HIDE_REPLAY_COMMENT':
       if (window.self === window.top) {
         hideComment();
+      }
+      sendResponse(true);
+      break;
+    case 'SHOW_REPLAY_LOADER':
+      if (window.self === window.top) {
+        showReplayLoader(message.value);
+      }
+      sendResponse(true);
+      break;
+    case 'HIDE_REPLAY_LOADER':
+      if (window.self === window.top) {
+        hideReplayLoader();
       }
       sendResponse(true);
       break;

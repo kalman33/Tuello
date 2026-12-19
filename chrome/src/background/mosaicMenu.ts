@@ -22,11 +22,12 @@ async function loadConfig(): Promise<MosaicConfig | undefined> {
   return (await chrome.storage.local.get<Record<string, any>>([MOSAIC_CONFIG_KEY]))[MOSAIC_CONFIG_KEY];
 }
 
-async function loadMessages(): Promise<Record<string, string> | undefined> {
+/** Traductions de la langue courante, déposées dans le storage par le panneau */
+export async function loadMessages(): Promise<Record<string, string> | undefined> {
   return (await chrome.storage.local.get<Record<string, any>>(['messages'])).messages?.default;
 }
 
-function interpolate(text: string, params: Record<string, string>): string {
+export function interpolate(text: string, params: Record<string, string>): string {
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key: string) => params[key] ?? match);
 }
 

@@ -57,7 +57,9 @@ export class AppComponent implements OnInit, OnDestroy, AfterViewInit {
           this.ngZone.run(() => {
             this.router.navigateByUrl('/spy/results', { skipLocationChange: true });
           });
-          break;
+          // Accusé de réception : le content script réessaie tant que le panneau n'est pas prêt
+          sendResponse(true);
+          return true;
         case 'ACTIONS_PAUSED':
           this.playerService.pausedActionNumber = message.value;
           this.ngZone.run(() => {
@@ -92,7 +94,8 @@ export class AppComponent implements OnInit, OnDestroy, AfterViewInit {
     // on relance la route
     chrome.storage.local.get(['tuelloCurrentRoute'], (results: Record<string, any>) => {
       const route: string = results['tuelloCurrentRoute'];
-      if (route && !route.startsWith('/mosaic')) {
+      // Des résultats de comparaison déjà reçus sont affichés : ne pas les quitter
+      if (route && !route.startsWith('/mosaic') && !this.playerService.comparisonResults) {
         this.ngZone.run(() => {
           this.router.navigateByUrl(route, { skipLocationChange: true });
         });

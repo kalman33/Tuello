@@ -2,9 +2,11 @@ import { Action } from '../../../src/app/spy-http/models/Action';
 import { ActionType } from '../../../src/app/spy-http/models/ActionType';
 import { ComparisonResult } from '../models/ComparisonResult';
 import { IFrame } from '../models/IFrame';
-import { getFrameIdFromSrc } from './uiRecorderHandler';
+import { interpolate, loadMessages } from './mosaicMenu';
+import { captureVisibleTabWithRetry, getFrameIdFromSrc } from './uiRecorderHandler';
 import { UserAction } from '../models/UserAction';
-import { comparePngDataUrls } from '../utils/imageCompare';
+import { decodeImage, encodePng } from '../utils/imageCodec';
+import { comparePngImages } from '../utils/imageCompare';
 import { buildResizeOnCurrentScreen } from '../utils/windowPlacement';
 
 /** Timeout par défaut pour les actions en ms */
@@ -214,6 +216,13 @@ interface ActionResult {
   error?: string;
 }
 
+/** Capture prise pendant le rejeu, en attente de comparaison avec sa référence */
+interface PendingCapture {
+  action: Action;
+  actionIndex: number;
+  image: string;
+}
+
 export class Player {
   yieldActions: Generator<Action>;
   initialActions: Action[];
@@ -223,6 +232,14 @@ export class Player {
   count = 0;
   comparisonResults: ComparisonResult[] = [];
   actionResults: ActionResult[] = [];
+  /** Captures du rejeu, comparées une fois toutes les actions jouées */
+  private captures: PendingCapture[] = [];
+  /** Toutes les actions ont été jouées : il ne reste qu'à comparer et à rendre les résultats */
+  private finished = false;
+  /** La page navigue pendant la comparaison : les résultats attendent qu'elle puisse les recevoir */
+  private navigatingAfterEnd = false;
+  /** Les résultats sont prêts et attendent la fin de cette navigation */
+  private resultsHeld = false;
   private isDestroyed = false;
   private onFinished?: () => void;
   /** Réglage « Rejeu accéléré », lu à la création du player */
@@ -287,6 +304,10 @@ export class Player {
    * Nettoie les ressources du player
    */
   destroy(): void {
+    // Arrêt ou nouveau rejeu pendant la comparaison
+    if (this.finished && !this.isDestroyed && !this.silent) {
+      this.sendToContent({ action: 'HIDE_REPLAY_LOADER' });
+    }
     this.isDestroyed = true;
     if (this.timeoutId) {
       clearTimeout(this.timeoutId);
@@ -299,6 +320,10 @@ export class Player {
    * à ce moment-là est perdue avec sa page : treatAction la rejoue à la reprise.
    */
   pauseForNavigation(): void {
+    if (this.finished) {
+      this.navigatingAfterEnd = true;
+      return;
+    }
     if (this.actionInFlight) {
       this.interruptedByNavigation = true;
     }
@@ -329,11 +354,17 @@ export class Player {
 
     // Reprise (lancement, fin de navigation, PLAY après PAUSE) : toujours le délai enregistré
     const currentAction = this.initialActions[this.count];
+    if (!currentAction) {
+      // La dernière action a déclenché la navigation qui vient de finir : il ne reste qu'à
+      // conclure. Sans cela, le rejeu restait indéfiniment « en cours ».
+      this.timeoutId = setTimeout(() => this.treatAction(), 0);
+      return;
+    }
     this.setTargetWait(currentAction);
-    if (currentAction && this.count > 0) {
+    if (this.count > 0) {
       this.logFastReplay(`${this.describeAction(this.count)} : délai enregistré conservé (${currentAction.delay} ms), reprise après une navigation ou une pause`);
     }
-    if (currentAction?.delay !== undefined && currentAction?.delay !== null) {
+    if (currentAction.delay !== undefined && currentAction.delay !== null) {
       this.timeoutId = setTimeout(() => this.treatAction(), currentAction.delay);
     }
   }
@@ -354,7 +385,7 @@ export class Player {
 
     if (action.done) {
       this.cleanup();
-      this.sendResults();
+      await this.finish();
       return;
     }
 
@@ -368,10 +399,7 @@ export class Player {
       if (action.value.actionType === 'NAVIGATE') {
         actionSuccess = await this.handleNavigate(userAction);
       } else if (action.value.actionType === 'SCREENSHOT') {
-        if (!this.comparisonResults) {
-          this.comparisonResults = [];
-        }
-        actionSuccess = await this.compareImage(action.value);
+        actionSuccess = await this.captureScreenshot(action.value, currentIndex);
       } else if (action.value.actionType === 'COMMENT') {
         actionSuccess = await this.showComment(action.value);
       } else if (action.value.actionType === 'TEST_START') {
@@ -427,6 +455,26 @@ export class Player {
     this.count = 0;
   }
 
+  /** Fin du rejeu : comparaison des captures, puis envoi des résultats */
+  private async finish(): Promise<void> {
+    this.finished = true;
+    if (!this.silent) {
+      // Durée du rejeu seul, sans la comparaison des captures. Via le storage et pas un
+      // message : le panneau est recréé à chaque navigation du scénario et peut ne pas
+      // être ouvert sur l'écran Spy à la fin du rejeu.
+      chrome.storage.local.set({ uiPlayDurationMs: Date.now() - this.startedAt });
+    }
+    await this.compareCaptures();
+    if (this.isDestroyed) {
+      return;
+    }
+    if (this.navigatingAfterEnd) {
+      this.resultsHeld = true;
+      return;
+    }
+    this.sendResults();
+  }
+
   private sendResults(): void {
     // Log des actions échouées pour debug
     const failedActions = this.actionResults.filter((r) => !r.success);
@@ -439,10 +487,6 @@ export class Player {
       this.onFinished();
       return;
     }
-
-    // Via le storage et pas un message : le panneau est recréé à chaque navigation du
-    // scénario et peut ne pas être ouvert sur l'écran Spy à la fin du rejeu.
-    chrome.storage.local.set({ uiPlayDurationMs: Date.now() - this.startedAt });
 
     chrome.tabs.sendMessage(
       this.chromeTabId,
@@ -662,6 +706,17 @@ export class Player {
   }
 
   launchAction(state: string): number {
+    // Plus rien à mettre en pause ni à reprendre ; seule la fin d'une navigation compte
+    if (this.finished && state !== 'RESET') {
+      if (state === 'PLAY') {
+        this.navigatingAfterEnd = false;
+        if (this.resultsHeld) {
+          this.resultsHeld = false;
+          this.sendResults();
+        }
+      }
+      return this.count;
+    }
     switch (state) {
       case 'PLAY':
         this.pauseCurrentAction = false;
@@ -683,6 +738,10 @@ export class Player {
         // d'un rejeu à l'autre.
         this.count = 0;
         this.comparisonResults = [];
+        this.captures = [];
+        this.finished = false;
+        this.navigatingAfterEnd = false;
+        this.resultsHeld = false;
         this.nextMaxWaitMs = undefined;
         this.interruptedByNavigation = false;
         this.startedAt = Date.now();
@@ -814,45 +873,71 @@ export class Player {
     });
   }
 
-  compareImage(action: Action): Promise<boolean> {
-    // Le bandeau de commentaire fausserait la comparaison avec la référence
-    const bannerHidden = this.hideComment();
+  /**
+   * Capture l'onglet pour une étape SCREENSHOT. La comparaison avec la référence attend la
+   * fin du rejeu (compareCaptures) : elle bloquait sinon le scénario plusieurs secondes.
+   */
+  private async captureScreenshot(action: Action, actionIndex: number): Promise<boolean> {
+    // Rejeu silencieux : aucun résultat de comparaison n'est affiché
+    if (this.silent) {
+      return true;
+    }
+    // Le bandeau de commentaire fausserait la comparaison avec la référence. En parallèle,
+    // attendre que le rendu soit complet avant de capturer.
+    await Promise.all([this.hideComment(), new Promise((resolve) => setTimeout(resolve, SCREENSHOT_RENDER_DELAY_MS))]);
 
-    return new Promise((resolve) => {
-      // Attendre que le rendu soit complet avant de capturer
-      setTimeout(async () => {
-        await bannerHidden;
-        chrome.tabs.captureVisibleTab(chrome.windows.WINDOW_ID_CURRENT, { format: 'png' }, (imgData) => {
-          if (chrome.runtime.lastError || !imgData) {
-            console.warn('Erreur capture screenshot:', chrome.runtime.lastError?.message);
-            resolve(false);
-            return;
-          }
+    // Avec rattrapage : Chrome limite la fréquence des captures, et deux étapes peuvent
+    // désormais se suivre de près
+    const image = await captureVisibleTabWithRetry();
+    if (!image) {
+      return false;
+    }
+    this.captures.push({ action, actionIndex, image });
+    return true;
+  }
 
-          try {
-            // Le candidat est ramené aux dimensions de la référence si besoin : la
-            // fenêtre de rejeu n'a pas toujours exactement la taille d'enregistrement
-            // (devtools ouverts, zoom, autre écran) et la comparaison échouait alors
-            // silencieusement.
-            const comparison = comparePngDataUrls(action.data, imgData, { threshold: 0.1, withDiff: true });
+  /** Compare les captures du rejeu à leurs références, en affichant l'avancement dans la page */
+  private async compareCaptures(): Promise<void> {
+    const total = this.captures.length;
+    if (!total) {
+      return;
+    }
+    const text = (await loadMessages())?.['mmn.spy-http.play.comparing'] || 'Tuello: comparing screenshots ({{current}}/{{total}})';
 
-            if (comparison.rescaled) {
-              console.warn("Tuello: la capture n'a pas la taille de l'enregistrement, elle a été redimensionnée avant comparaison.");
-            }
+    for (const [index, { action, actionIndex, image }] of this.captures.entries()) {
+      if (this.isDestroyed) {
+        return;
+      }
+      // Sans attendre la réponse : une page en cours de chargement ne doit pas retarder la suite
+      this.sendToContent({ action: 'SHOW_REPLAY_LOADER', value: interpolate(text, { current: String(index + 1), total: String(total) }) });
+      try {
+        this.comparisonResults.push(await this.compareImage(action, image));
+      } catch (error) {
+        console.warn('Erreur comparaison images:', error);
+        const result = this.actionResults.find((r) => r.actionIndex === actionIndex);
+        if (result) {
+          result.success = false;
+          result.error = error instanceof Error ? error.message : String(error);
+        }
+      }
+    }
+    this.captures = [];
+  }
 
-            const data = {
-              misMatchPercentage: comparison.differencePercent.toFixed(2),
-              imageDataUrl: comparison.diffDataUrl
-            };
+  private async compareImage(action: Action, image: string): Promise<ComparisonResult> {
+    const [reference, candidate] = await Promise.all([decodeImage(action.data), decodeImage(image)]);
+    // Le candidat est ramené aux dimensions de la référence si besoin : la fenêtre de
+    // rejeu n'a pas toujours exactement la taille d'enregistrement (devtools ouverts,
+    // zoom, autre écran) et la comparaison échouait alors silencieusement.
+    const { differencePercent, rescaled, diffData, width, height } = comparePngImages(reference, candidate, { threshold: 0.1, withDiff: true });
 
-            this.comparisonResults.push(new ComparisonResult(action.id, action.data, imgData, data));
-            resolve(true);
-          } catch (err) {
-            console.warn('Erreur comparaison images:', err);
-            resolve(false);
-          }
-        });
-      }, SCREENSHOT_RENDER_DELAY_MS);
+    if (rescaled) {
+      console.warn("Tuello: la capture n'a pas la taille de l'enregistrement, elle a été redimensionnée avant comparaison.");
+    }
+
+    return new ComparisonResult(action.id, action.data, image, {
+      misMatchPercentage: differencePercent.toFixed(2),
+      imageDataUrl: diffData ? await encodePng({ data: diffData, width, height }) : null
     });
   }
 }

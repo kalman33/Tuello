@@ -23,7 +23,7 @@ export interface PngImage {
 export interface CompareOptions {
   /** Seuil de tolérance pixelmatch (0 à 1) */
   threshold?: number;
-  /** Génère l'image de différence (coûteux : à n'activer que si elle est affichée) */
+  /** Génère l'image de différence (à n'activer que si elle est affichée) */
   withDiff?: boolean;
   /**
    * Ecart de ratio largeur/hauteur au-delà duquel on considère les images
@@ -40,8 +40,8 @@ export interface CompareResult {
   height: number;
   /** true si le candidat a dû être redimensionné pour être comparable */
   rescaled: boolean;
-  /** Image de différence en data URL, si withDiff */
-  diffDataUrl: string | null;
+  /** Pixels RGBA de l'image de différence (dimensions width × height), si withDiff */
+  diffData: Uint8Array | null;
 }
 
 /**
@@ -51,15 +51,6 @@ export function readPng(dataUrl: string): PngImage {
   const base64 = dataUrl.startsWith(PNG_DATA_URL_PREFIX) ? dataUrl.slice(PNG_DATA_URL_PREFIX.length) : dataUrl.slice(dataUrl.indexOf(',') + 1);
   const png = PNG.sync.read(Buffer.from(base64, 'base64'));
   return { data: png.data, width: png.width, height: png.height };
-}
-
-/**
- * Encode un buffer RGBA en data URL PNG
- */
-export function writePngDataUrl(data: Uint8Array, width: number, height: number): string {
-  const png = new PNG({ width, height });
-  png.data = Buffer.from(data);
-  return PNG_DATA_URL_PREFIX + PNG.sync.write(png).toString('base64');
 }
 
 /**
@@ -110,7 +101,7 @@ export function comparePngImages(reference: PngImage, candidate: PngImage, optio
   const totalPixels = width * height;
 
   if (!totalPixels) {
-    return { differencePercent: 100, mismatchedPixels: 0, width, height, rescaled: false, diffDataUrl: null };
+    return { differencePercent: 100, mismatchedPixels: 0, width, height, rescaled: false, diffData: null };
   }
 
   let candidateData = candidate.data;
@@ -121,7 +112,7 @@ export function comparePngImages(reference: PngImage, candidate: PngImage, optio
       const referenceRatio = width / height;
       const candidateRatio = candidate.width / candidate.height;
       if (Math.abs(referenceRatio - candidateRatio) > aspectRatioTolerance) {
-        return { differencePercent: 100, mismatchedPixels: totalPixels, width, height, rescaled: false, diffDataUrl: null };
+        return { differencePercent: 100, mismatchedPixels: totalPixels, width, height, rescaled: false, diffData: null };
       }
     }
     candidateData = resizeRgba(candidate.data, candidate.width, candidate.height, width, height);
@@ -138,7 +129,7 @@ export function comparePngImages(reference: PngImage, candidate: PngImage, optio
     width,
     height,
     rescaled,
-    diffDataUrl: diffData ? writePngDataUrl(diffData, width, height) : null
+    diffData
   };
 }
 

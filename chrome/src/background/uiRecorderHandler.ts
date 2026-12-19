@@ -1,3 +1,4 @@
+import { blobToDataUrl } from '../utils/imageCodec';
 import { HttpReturn } from '../../../src/app/recorder-http/models/http.return';
 import { InitialState } from '../../../src/app/spy-http/models/InitialState';
 import { Action } from '../../../src/app/spy-http/models/Action';
@@ -280,20 +281,6 @@ async function optimizeScreenshot(dataUrl: string, maxWidthPx = 1280): Promise<s
   }
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return blob.arrayBuffer().then((buffer) => {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    // Par blocs : `String.fromCharCode(...bytes)` sur un trop grand tableau dépasse la limite
-    // d'arguments d'un appel de fonction.
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    }
-    return `data:${blob.type};base64,${btoa(binary)}`;
-  });
-}
-
 /**
  * Capture une miniature de l'onglet (navigation, ou appel HTTP stabilisé). Un échec ne doit
  * jamais empêcher l'ajout/la mise à jour de l'entrée elle-même. Attend la réponse du `HIDE`
@@ -311,7 +298,7 @@ const HIDE_RESPONSE_TIMEOUT_MS = 1000;
  * rattrapage après un court délai plutôt que d'abandonner immédiatement. */
 const CAPTURE_RETRY_DELAY_MS = 400;
 
-function captureVisibleTabWithRetry(attempt = 1): Promise<string | undefined> {
+export function captureVisibleTabWithRetry(attempt = 1): Promise<string | undefined> {
   return new Promise((resolve) => {
     chrome.tabs.captureVisibleTab(chrome.windows.WINDOW_ID_CURRENT, { format: 'png' }, (imgData) => {
       if ((chrome.runtime.lastError || !imgData) && attempt === 1) {
