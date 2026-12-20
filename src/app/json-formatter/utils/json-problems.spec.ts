@@ -62,6 +62,8 @@ describe('findJsonProblems', () => {
     ['{"a": [1, 2}', ['notClosed 1:12']],
     ['{"a": [1, "b": 2}', ['notClosed 1:9']],
     ['[{"a": 1, {"a": 2}]', ['notClosed 1:9']],
+    ['[{"a": 1 {"a": 2}]', ['notClosed 1:9', 'missingComma 1:9']],
+    ['{"a": [1 "b": 2}', ['notClosed 1:9', 'missingComma 1:9']],
     ['{"a": (1)}', ['unexpected 1:7', 'unexpected 1:9']],
     ['["id": 1]', ['keyInArray 1:6']],
     ['{"a": [1, 2], "b": [3', ['unexpectedEnd 1:22']],
@@ -87,6 +89,20 @@ describe('findJsonProblems', () => {
 
     const withQuote = '{\n  "a": {\n    "b": "x\n  "c": 2\n}';
     expect(JSON.parse(fixAll(withQuote))).toEqual({ a: { b: 'x' }, c: 2 });
+  });
+
+  it('« }, » ou « ], » oublié dans un JSON formaté : les correctifs redonnent le document', () => {
+    const omissions = [...FORMATTED.matchAll(/[}\]],/g)];
+    expect(omissions.length).toBe(3);
+    for (const { index } of omissions) {
+      const text = FORMATTED.slice(0, index) + FORMATTED.slice(index + 2);
+      expect(findJsonProblems(text).map(({ code }) => code))
+        .withContext(text)
+        .toEqual(['notClosed', 'missingComma']);
+      expect(JSON.parse(fixAll(text)))
+        .withContext(text)
+        .toEqual(JSON.parse(FORMATTED));
+    }
   });
 
   it('un délimiteur oublié ou en trop dans un JSON formaté : une seule erreur, dont le correctif suffit', () => {

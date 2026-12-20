@@ -462,6 +462,8 @@ export function findJsonProblems(text: string, maxProblems = MAX_JSON_PROBLEMS):
     }
     if (expect === Expect.CommaOrEnd) {
       report('missingComma', previousEnd, previousEnd, {}, ',');
+      // La suite se lit comme si elle était là : « [1 "b": 2 » est un tableau non fermé, comme « [1, "b": 2 »
+      lastComma = previousEnd;
       expect = inObject() ? Expect.Key : Expect.Value;
     } else if (expect === Expect.Colon) {
       report('missingColon', previousEnd, previousEnd, {}, ':');
@@ -772,11 +774,12 @@ export function findJsonProblems(text: string, maxProblems = MAX_JSON_PROBLEMS):
 
   /** Traite « { » ou « [ » en `position` */
   const open = (code: number): void => {
-    if (expect === Expect.Key && code === Char.OpenBrace && openers.length > 1 && openerCodes[openers.length - 2] === Char.OpenBracket) {
-      // « [{"a":1, {"a":2}] » : l'objet précédent n'est pas fermé
+    const missesComma = expect === Expect.CommaOrEnd;
+    if ((expect === Expect.Key || missesComma) && code === Char.OpenBrace && inObject() && openers.length > 1 && openerCodes[openers.length - 2] === Char.OpenBracket) {
+      // « [{"a":1, {"a":2}] » : l'objet précédent n'est pas fermé, et la virgule peut manquer aussi
       const opener = popOpener();
-      reportNotClosed(opener, trimEnd(lastComma, opener.at + 1));
-      expect = Expect.Value;
+      reportNotClosed(opener, missesComma ? previousEnd : trimEnd(lastComma, opener.at + 1));
+      expect = missesComma ? Expect.CommaOrEnd : Expect.Value;
     }
     if (!beforeElement()) return;
     if (expectsKey()) {
