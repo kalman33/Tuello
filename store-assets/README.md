@@ -144,11 +144,10 @@ Open source : https://github.com/kalman33/Tuello
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
 
-Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées), tournées avant l'ajout du formateur JSON et des
-formulaires, à remplacer :
+Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées) :
 
-- EN : https://youtu.be/MsssYtRtAKs
-- FR : https://youtu.be/_dsh3bS33jQ
+- EN : https://youtu.be/qb1dFSRJgE8
+- FR : https://youtu.be/AnNMrdBX3_w
 
 La vidéo est tournée automatiquement par un script Playwright, qui sert `demo/` en local et filme l'extension buildée :
 
