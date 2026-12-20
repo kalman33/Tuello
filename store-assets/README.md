@@ -47,9 +47,17 @@ Tuello is a free toolkit for front-end developers and QA engineers: mock APIs, r
 🎬 RECORD & REPLAY TEST SCENARIOS
 • Record clicks, inputs, navigation and scrolling — iframes included
 • Locate elements by label or by image, not only by CSS selector
-• Add screenshots and comments to document your scenarios
+• Every recording action under your cursor with a circular menu (Alt+Shift+M)
+• Add comments and annotated screenshots (frame, brush) to document your scenarios
+• Add checks and export your scenario as a Playwright test
+• Pick the replay speed
 • Replay with visual comparison to catch UI regressions
 • HTTP mocks synchronized during replay for consistent results
+
+📝 FORM MEMORY
+• Remember a filled-in form (Alt+Shift+E), fill it in again in one go (Alt+Shift+F)
+• One memory per page; the form is never submitted for you
+• Stays on your computer: never exported, passwords are never saved
 
 📊 SHAREABLE TEST REPORTS
 • One self-contained HTML report per session
@@ -71,7 +79,8 @@ Tuello is a free toolkit for front-end developers and QA engineers: mock APIs, r
 • Display any attribute next to matching elements
 
 📋 JSON TOOLS
-• Formatter with precise error location, JSON5 support
+• Paste broken JSON: every error is located and explained, with one-click repair
+• Full-screen editor; JavaScript objects copied from code are converted to JSON
 • Interactive JSON viewer for API responses
 
 ✨ AND MORE
@@ -99,9 +108,17 @@ Tuello est une boîte à outils gratuite pour les développeurs front et les éq
 🎬 ENREGISTREMENT ET REJEU DE SCÉNARIOS
 • Enregistrez clics, saisies, navigation et scroll — iframes comprises
 • Ciblez les éléments par libellé ou par image, pas seulement par sélecteur CSS
-• Ajoutez captures d'écran et commentaires pour documenter vos scénarios
+• Toutes les actions d'enregistrement sous votre curseur, dans un menu circulaire (Alt+Maj+M)
+• Ajoutez commentaires et captures annotées (cadre, pinceau) pour documenter vos scénarios
+• Ajoutez des vérifications et exportez votre scénario en test Playwright
+• Choisissez la vitesse de rejeu
 • Rejouez avec comparaison visuelle pour détecter les régressions d'interface
 • Mocks HTTP synchronisés pendant le rejeu pour des résultats reproductibles
+
+📝 MÉMOIRE DE FORMULAIRE
+• Mémorisez un formulaire rempli (Alt+Maj+E), remplissez-le à nouveau d'un coup (Alt+Maj+F)
+• Une mémoire par page ; le formulaire n'est jamais validé à votre place
+• Reste sur votre poste : jamais exportée, mots de passe jamais mémorisés
 
 📊 RAPPORTS DE TEST À PARTAGER
 • Un rapport HTML autonome par session
@@ -123,7 +140,8 @@ Tuello est une boîte à outils gratuite pour les développeurs front et les éq
 • Affichez n'importe quel attribut à côté des éléments trouvés
 
 📋 OUTILS JSON
-• Formateur avec localisation précise des erreurs, support JSON5
+• Collez un JSON cassé : chaque erreur est localisée et expliquée, avec réparation en un clic
+• Éditeur plein écran ; un objet JavaScript copié depuis du code est converti en JSON
 • Visualiseur JSON interactif des réponses d'API
 
 ✨ ET AUSSI
