@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.50.0] - 2026-12-20
+
+    - Formulaires : mémorisation (Alt+Maj+E) et remplissage (Alt+Maj+F) par URL
+    - Formateur JSON : erreurs localisées, réparation, plein écran, objets JavaScript convertis
+    - Spy : menu circulaire (Alt+Maj+M), capture annotée, vitesse de rejeu, captures plus fiables
+    - Mosaïque : sites épinglés affichés aussi dans leurs catégories
+    - Angular 22
+
 ## [1.2.49.0] - 2026-12-03
 
     - Fiche Store : description traduite (anglais / français)
