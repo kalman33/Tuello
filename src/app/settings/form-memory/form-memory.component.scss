@@ -1,0 +1,37 @@
+h2 {
+  margin: 20px 0 4px;
+
+  mat-icon {
+    vertical-align: middle;
+  }
+}
+
+.hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.description {
+  flex: 1;
+  min-width: 0;
+}
+
+.title,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  font-size: 12px;
+  opacity: 0.7;
+}

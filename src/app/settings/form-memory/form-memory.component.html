@@ -1,0 +1,27 @@
+<h2>
+  <mat-icon color="accent">edit_note</mat-icon>
+  {{ 'mmn.form-memory.settings.title' | translate }} ({{ entries().length }}/{{ maxSize }})
+</h2>
+<p class="hint">{{ 'mmn.form-memory.settings.hint' | translate }}</p>
+
+@for (entry of entries(); track entry.key) {
+  <div class="entry">
+    <div class="description">
+      <div class="title" [title]="entry.title">{{ entry.title || entry.key }}</div>
+      <div class="detail" [title]="entry.url">{{ entry.key }}</div>
+      <div class="detail">{{ 'mmn.form-memory.settings.fields' | translate: { count: entry.count } }} · {{ entry.savedAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+    </div>
+    <button mat-icon-button color="accent" (click)="remove(entry)" [matTooltip]="'mmn.form-memory.settings.remove' | translate" [attr.aria-label]="'mmn.form-memory.settings.remove' | translate">
+      <mat-icon>delete</mat-icon>
+    </button>
+  </div>
+} @empty {
+  <p class="hint">{{ 'mmn.form-memory.settings.empty' | translate }}</p>
+}
+
+@if (entries().length > 1) {
+  <button mat-button color="accent" (click)="removeAll()">
+    <mat-icon>delete_forever</mat-icon>
+    {{ 'mmn.form-memory.settings.clear' | translate }}
+  </button>
+}

@@ -51,6 +51,22 @@
         "mac": "Alt+Shift+R"
       },
       "description": "Resume player"
+    },
+    "SAVE_FORM": {
+      "suggested_key": {
+        "default": "Alt+Shift+E",
+        "windows": "Alt+Shift+E",
+        "mac": "Alt+Shift+E"
+      },
+      "description": "__MSG_commandSaveForm__"
+    },
+    "FILL_FORM": {
+      "suggested_key": {
+        "default": "Alt+Shift+F",
+        "windows": "Alt+Shift+F",
+        "mac": "Alt+Shift+F"
+      },
+      "description": "__MSG_commandFillForm__"
     }
   }
 }

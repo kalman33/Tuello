@@ -54,7 +54,7 @@ function isHidden(element: Element): boolean {
   return style.display === 'none' || style.visibility === 'hidden';
 }
 
-function isVisible(element: Element): boolean {
+export function isVisible(element: Element): boolean {
   return element.getClientRects().length > 0 && window.getComputedStyle(element).visibility !== 'hidden';
 }
 

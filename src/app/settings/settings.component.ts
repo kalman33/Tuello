@@ -29,6 +29,7 @@ import { formatDate } from '../core/utils/date-utils';
 import { ThemeService } from '../theme/theme.service';
 import { GuideTourService } from '../core/guide-tour/guide-tour.service';
 import { MosaicStorageService } from '../mosaic/services/mosaic-storage.service';
+import { FormMemoryComponent } from './form-memory/form-memory.component';
 import { SettingsMenuComponent } from './menus/settings-menu.component';
 import { filterStorageByCategories, StorageCategoryId } from './storage-transfer/storage-categories';
 import { StorageTransferDialogComponent, StorageTransferDialogData } from './storage-transfer/storage-transfer-dialog.component';
@@ -66,6 +67,7 @@ export interface StorageStats {
     MatOption,
     MatSlider,
     MatSliderThumb,
+    FormMemoryComponent,
     SettingsMenuComponent,
     MatButton,
     TranslatePipe,

@@ -1,4 +1,5 @@
 import { MOSAIC_COLLAPSED_SECTIONS_KEY, MOSAIC_CONFIG_KEY, MOSAIC_SCREENSHOT_PREFIX, MOSAIC_TREE_EXPANDED_KEY, MOSAIC_VIEW_MODE_KEY } from '../../mosaic/models/mosaic.models';
+import { FORM_MEMORY_KEY } from '../../core/form-memory/form-memory.models';
 import { SCENARIOS_KEY } from '../../core/scenarios/scenario.models';
 
 export type StorageCategoryId = 'config' | 'mocks' | 'scenarios' | 'mosaic' | 'tracks' | 'search' | 'other';
@@ -79,6 +80,12 @@ export const STORAGE_CATEGORIES: StorageCategory[] = [
   }
 ];
 
+/**
+ * Données strictement personnelles : jamais proposées, ni à l'export ni à l'import. Sans cette
+ * liste, elles tomberaient dans 'other' et partiraient dans le fichier.
+ */
+export const PERSONAL_STORAGE_KEYS: string[] = [FORM_MEMORY_KEY];
+
 export function getStorageCategoryId(key: string): StorageCategoryId {
   const category = STORAGE_CATEGORIES.find((c) => c.keys.includes(key) || c.prefixes?.some((prefix) => key.startsWith(prefix)));
   return category ? category.id : 'other';
@@ -90,6 +97,9 @@ export function getStorageCategoryId(key: string): StorageCategoryId {
 export function groupStorageKeys(data: Record<string, unknown>): Map<StorageCategoryId, string[]> {
   const groups = new Map<StorageCategoryId, string[]>();
   Object.keys(data).forEach((key) => {
+    if (PERSONAL_STORAGE_KEYS.includes(key)) {
+      return;
+    }
     const id = getStorageCategoryId(key);
     groups.set(id, [...(groups.get(id) ?? []), key]);
   });
@@ -100,5 +110,5 @@ export function groupStorageKeys(data: Record<string, unknown>): Map<StorageCate
  * Ne conserve que les clés des catégories sélectionnées.
  */
 export function filterStorageByCategories(data: Record<string, unknown>, categories: StorageCategoryId[]): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(data).filter(([key]) => categories.includes(getStorageCategoryId(key))));
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !PERSONAL_STORAGE_KEYS.includes(key) && categories.includes(getStorageCategoryId(key))));
 }

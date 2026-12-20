@@ -2,6 +2,7 @@ import { Scenario, SCENARIOS_KEY, stripLeadingNavigations } from '../../src/app/
 import { Action } from '../../src/app/spy-http/models/Action';
 import { Player } from './background/player';
 import { rebuildMosaicMenu } from './background/mosaicMenu';
+import { buildFormMenuItems, updateFormStar, updateToolbarIcon } from './background/formMemoryStore';
 import {
   addAssertion,
   addComment,
@@ -48,8 +49,8 @@ function isRestrictedUrl(url: string): boolean {
 /** Paramètre d'URL qui distingue l'app ouverte dans le panneau latéral de Chrome. */
 const SIDE_PANEL_PARAM = 'sidepanel';
 
-function applyBadgeForTab(tabId: number, url: string): void {
-  chrome.action.setBadgeText({ text: '', tabId });
+function applyActionForTab(tabId: number, url: string): void {
+  updateFormStar(tabId, url);
   chrome.action.enable(tabId);
   // Page sans site (nouvel onglet, chrome://, page d'extension) : le content script ne
   // peut pas y injecter le panneau. Sans popup, le clic sur l'action déclenche
@@ -90,7 +91,7 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
     if (chrome.runtime.lastError || !tab) {
       return;
     }
-    applyBadgeForTab(tab.id, tab.url ?? '');
+    applyActionForTab(tab.id, tab.url ?? '');
   });
 });
 
@@ -104,7 +105,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // Gérer les changements d'URL sur l'onglet actif (et les reloads, qui resettent l'état per-tab de chrome.action)
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.url || changeInfo.status === 'loading') {
-    applyBadgeForTab(tabId, tab.url ?? '');
+    applyActionForTab(tabId, tab.url ?? '');
   }
 });
 
@@ -113,7 +114,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 chrome.tabs.query({}, (tabs) => {
   for (const tab of tabs) {
     if (tab.id !== undefined && tab.id >= 0) {
-      applyBadgeForTab(tab.id, tab.url ?? '');
+      applyActionForTab(tab.id, tab.url ?? '');
     }
   }
 });
@@ -433,6 +434,7 @@ async function buildMenuItems(msgs?: Record<string, string>): Promise<Array<{ id
   const combo = (...keys: string[]) => formatShortcut(keys, translated, platform);
 
   return [
+    ...(await buildFormMenuItems(msgs, translated, platform)),
     { id: 'sel', title: msgs?.['mmn.spy-http.tabs.shortcuts.jsonviewer'] || 'JSON VIEWER' },
     { id: 'id0', title: `${msgs?.['mmn.spy-http.tabs.shortcuts.screenshot'] || 'Screenshot'} : ${combo('alt', 'shift', screenshotKey)}` },
     { id: 'id1', title: `${msgs?.['mmn.spy-http.tabs.shortcuts.pause'] || 'Pause'} : ${combo('alt', 'shift', 'P')}` },
@@ -577,7 +579,7 @@ chrome.runtime.onMessage.addListener((msg, sender, senderResponse) => {
 function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse: (response?: any) => void): boolean | void {
   switch (msg.action) {
     case 'updateIcon':
-      chrome.action.setIcon({ path: `/assets/logos/${msg.value}` });
+      updateToolbarIcon(msg.value);
 
       break;
     case 'DEACTIVATE':
@@ -822,7 +824,7 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
         player = null;
         break;
       }
-      chrome.action.setIcon({ path: '/assets/logos/tuello-32x32.png' });
+      updateToolbarIcon('tuello-32x32.png');
       let pausedActionNumber;
       if (player !== null) {
         pausedActionNumber = player.launchAction('PAUSE');
@@ -1222,7 +1224,7 @@ function stopPlayer(senderTabId?: number): void {
   chrome.webNavigation.onBeforeNavigate.removeListener(onbeforePlayer);
   chrome.storage.local.set({ uiPlayActivated: false });
   chrome.storage.local.remove('uiPlayHttpRecords');
-  chrome.action.setIcon({ path: '/assets/logos/tuello-32x32.png' });
+  updateToolbarIcon('tuello-32x32.png');
 
   if (playedTabId === undefined || playedTabId < 0) {
     return;

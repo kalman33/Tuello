@@ -12,6 +12,7 @@ import { activateRecordTracks, desactivateRecordTracks } from './utils/tracker';
 import { run } from './utils/uiplayer';
 import { captureAssertion, captureInitialState, trackContextMenuTarget } from './utils/playwrightCapture';
 import { showToast } from './utils/toast';
+import { captureForm, fillForm } from './utils/formMemory';
 import { hideComment, showComment } from './utils/commentBanner';
 import { hideReplayLoader, showReplayLoader } from './utils/replayLoader';
 import { displayEffect, setVerboseLogging } from './utils/utils';
@@ -879,9 +880,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse();
       break;
     case 'SHOW_TOAST':
-      showToast(message.value);
+      showToast(message.value, message.durationMs);
       sendResponse();
       break;
+    case 'FORM_MEMORY_CAPTURE':
+      sendResponse(captureForm());
+      break;
+    case 'FORM_MEMORY_FILL':
+      fillForm(message.value)
+        .then(sendResponse)
+        .catch((error) => {
+          console.warn('Tuello: remplissage du formulaire interrompu', error);
+          sendResponse();
+        });
+      return true;
     case 'CAPTURE_INITIAL_STATE':
       // Le stockage photographié est celui de l'application testée : la page principale
       if (window.self === window.top) {

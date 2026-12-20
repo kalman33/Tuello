@@ -28,6 +28,12 @@ Core Features
 - Synchronize HTTP mocks during replay for consistent test results
 - Full iframe support for complex web applications
 
+📝 Form Memory
+
+- Remember the values of the displayed form (Alt+Shift+E), then fill it again in one go (Alt+Shift+F), field by field, as a user would
+- One memory per URL (ids and query parameters are ignored), up to 50 forms; a red star on the Tuello icon tells when the page has one
+- Strictly personal: never exported, passwords are never saved, and the form is never submitted
+
 🔍 HTML Element Search & Highlighting
 
 - Search for elements by tag, attribute, text or CSS selector

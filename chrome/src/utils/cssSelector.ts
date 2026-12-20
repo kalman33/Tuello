@@ -16,7 +16,7 @@ const IDENTIFYING_ATTRIBUTES = ['name', 'data-testid', 'aria-label', 'placeholde
  * Un identifiant régénéré à chaque affichage (`ng-1234`, `:r3:`, `mat-input-7`)
  * ne sert à rien au rejeu : il ne correspondra plus.
  */
-function isGeneratedId(id: string): boolean {
+export function isGeneratedId(id: string): boolean {
   return /^[:_]/.test(id) || /\d{3,}/.test(id) || /^(ng|mat|cdk|react|ember|radix|headlessui)[-_:]/i.test(id);
 }
 
