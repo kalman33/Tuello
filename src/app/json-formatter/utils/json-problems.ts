@@ -933,9 +933,23 @@ export function visible(text: string): string {
   return result;
 }
 
+/**
+ * Trie les erreurs dans l'ordre où insérer leurs corrections. Un bloc jamais fermé n'est découvert
+ * qu'après la virgule manquante au même endroit, alors que « } » s'écrit avant « , ».
+ */
+function sortProblems(problems: RawProblem[]): void {
+  problems.sort((a, b) => a.from - b.from);
+  for (let i = 1; i < problems.length; i++) {
+    if (problems[i].code !== 'notClosed') continue;
+    for (let j = i; j > 0 && problems[j - 1].code === 'missingComma' && problems[j - 1].from === problems[j].from; j--) {
+      [problems[j - 1], problems[j]] = [problems[j], problems[j - 1]];
+    }
+  }
+}
+
 /** Trie les erreurs et calcule toutes les lignes et colonnes en un seul parcours du texte */
 function locate(text: string, problems: RawProblem[]): JsonProblem[] {
-  problems.sort((a, b) => a.from - b.from);
+  sortProblems(problems);
   const positions = new Set<number>();
   for (const { from, opener } of problems) {
     positions.add(from);

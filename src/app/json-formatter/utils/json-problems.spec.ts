@@ -6,6 +6,9 @@ const summary = (text: string): string[] => findJsonProblems(text).map(({ code, 
 /** Applique le correctif proposé pour une erreur : insertion, ou suppression de la zone en cause */
 const fix = (text: string, { from, to, insert = '' }: JsonProblem): string => text.slice(0, from) + insert + text.slice(to);
 
+/** Applique tous les correctifs, comme le bouton Réparer */
+const fixAll = (text: string): string => findJsonProblems(text).reduceRight(fix, text);
+
 const isValid = (text: string): boolean => {
   try {
     JSON.parse(text);
@@ -75,6 +78,15 @@ describe('findJsonProblems', () => {
     expect(others).toEqual([]);
     expect(problem).toEqual(jasmine.objectContaining({ code: 'notClosed' as JsonProblemCode, line: 3, insert: '}', params: { text: '{', line: 2 } }));
     expect(JSON.parse(fix(text, problem))).toEqual({ a: { b: 1 }, c: 2 });
+  });
+
+  it('ferme le bloc avant la virgule quand « }, » est oublié entre deux blocs', () => {
+    const inObject = '{\n  "a": {\n    "b": 1\n  "c": [2]\n}';
+    expect(summary(inObject)).toEqual(['notClosed 3:11', 'missingComma 3:11']);
+    expect(JSON.parse(fixAll(inObject))).toEqual({ a: { b: 1 }, c: [2] });
+
+    const withQuote = '{\n  "a": {\n    "b": "x\n  "c": 2\n}';
+    expect(JSON.parse(fixAll(withQuote))).toEqual({ a: { b: 'x' }, c: 2 });
   });
 
   it('un délimiteur oublié ou en trop dans un JSON formaté : une seule erreur, dont le correctif suffit', () => {
