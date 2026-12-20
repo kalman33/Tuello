@@ -144,7 +144,8 @@ Open source : https://github.com/kalman33/Tuello
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
 
-Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées) :
+Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées), tournées avant l'ajout du formateur JSON et des
+formulaires, à remplacer :
 
 - EN : https://youtu.be/MsssYtRtAKs
 - FR : https://youtu.be/_dsh3bS33jQ
@@ -157,10 +158,12 @@ npm install --no-save playwright && npx playwright install chromium   # une fois
 node store-assets/demo-video.mjs en    # ou fr → store-assets/out/video/demo-<lang>.{webm,mp4}
 ```
 
-Environ 2 min 20 : mocks, track analytics, recherche d'éléments, enregistrement (menu circulaire, capture annotée,
-vérification Playwright), vitesse de rejeu, rejeu avec régression visuelle, rapport HTML, mosaïque, écran de
-fin. Le MP4 (H.264, début coupé) nécessite `ffmpeg` ; le dossier `out/video` est ignoré par git. Le script affiche la
-durée de chaque scène : si l'une s'éternise (API dummyjson lente), relancer.
+Environ 3 min : mocks, formateur JSON (erreurs localisées, plein écran, réparation, conversion d'un objet JavaScript),
+track analytics, recherche d'éléments, mémorisation et remplissage d'un formulaire, enregistrement (menu circulaire,
+capture annotée, vérification Playwright), vitesse de rejeu, rejeu avec régression visuelle, rapport HTML, mosaïque,
+écran de fin. Le MP4 (H.264, début coupé) nécessite `ffmpeg` ; le dossier `out/video` est ignoré par git. Le script affiche la
+durée de chaque scène : si l'une s'éternise (API dummyjson lente), relancer. `OUT_DIR=<dossier>` tourne ailleurs, pour
+relire la vidéo avant de remplacer la précédente ; `SKIP=mocks,json,track,search,form,replay` saute des scènes.
 
 | Temps   | Image                                                                                                                          | Texte à l'écran                                 |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |

@@ -18,7 +18,8 @@ import { tmpdir } from 'node:os';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const extensionDir = join(root, 'dist', 'tuello');
 const demoDir = join(root, 'demo');
-const outDir = join(root, 'store-assets', 'out', 'video');
+// OUT_DIR : tourner ailleurs, pour relire la vidéo avant de remplacer la précédente
+const outDir = process.env.OUT_DIR ?? join(root, 'store-assets', 'out', 'video');
 const lang = process.argv[2] === 'fr' ? 'fr' : 'en';
 
 // 16:9, assez petit pour que le panneau (largeur fixe en px) reste lisible une fois la vidéo en plein écran
@@ -29,8 +30,14 @@ const CAPTIONS = {
   record: { en: 'Record the real API responses', fr: 'Enregistrez les vraies réponses de l’API' },
   edit: { en: 'Edit the JSON…', fr: 'Modifiez le JSON…' },
   mock: { en: '…turn mocks on: the page uses your data', fr: '…activez les mocks : la page utilise vos données' },
+  jsonErrors: { en: 'Paste broken JSON: every error, right where it is', fr: 'Collez un JSON cassé : chaque erreur est localisée' },
+  jsonFullscreen: { en: 'Go full screen, jump from one error to the next', fr: 'En plein écran, passez d’une erreur à l’autre' },
+  jsonRepair: { en: 'Repair it in one click', fr: 'Réparez-le en un clic' },
+  jsonConvert: { en: '“Format” turns a JavaScript object into JSON', fr: '« Formater » convertit un objet JavaScript en JSON' },
   track: { en: 'Track analytics calls as you click', fr: 'Suivez les appels analytics à chaque clic' },
   search: { en: 'Find any element on the page: attribute, text, tag, CSS', fr: 'Trouvez n’importe quel élément : attribut, texte, balise, CSS' },
+  formSave: { en: 'Fill in a form once, Alt+Shift+E remembers it', fr: 'Remplissez un formulaire, Alt+Maj+E le mémorise' },
+  formFill: { en: 'Next time, Alt+Shift+F fills it in for you', fr: 'La fois suivante, Alt+Maj+F le remplit pour vous' },
   spyRecord: { en: 'Record a user journey', fr: 'Enregistrez un parcours utilisateur' },
   menu: { en: 'Alt+Shift+M: every recording action under your cursor', fr: 'Alt+Maj+M : toutes les actions sous votre curseur' },
   annotate: { en: 'Annotate a screenshot: frame or brush', fr: 'Annotez une capture : cadre ou pinceau' },
@@ -42,6 +49,15 @@ const CAPTIONS = {
   diff: { en: 'Visual regressions caught automatically', fr: 'Les régressions visuelles sont détectées' },
   report: { en: 'Share a self-contained HTML report', fr: 'Partagez un rapport HTML autonome' },
   mosaic: { en: 'All your environments at a glance', fr: 'Tous vos environnements d’un coup d’œil' }
+};
+
+/** Sous-titres affichés plus haut, pour ne pas masquer ce qui occupe le bas de l'écran */
+const CAPTION_BOTTOM = {
+  annotate: '96px', // barre d'outils d'annotation
+  jsonFullscreen: '190px', // barre d'erreur du formateur
+  jsonRepair: '190px',
+  formSave: '84px', // message de résultat de Tuello
+  formFill: '84px'
 };
 
 const OUTRO = {
@@ -96,7 +112,7 @@ let currentCaption = null;
 async function caption(page, key) {
   currentCaption = key;
   await page.evaluate(
-    ([text, bottom]) => {
+    ([text, bottom, onTop]) => {
       let el = document.getElementById('tuello-demo-caption');
       if (!el) {
         el = document.createElement('div');
@@ -109,10 +125,14 @@ async function caption(page, key) {
       }
       el.textContent = text;
       el.style.bottom = bottom;
+      // Le panneau en plein écran couvre la page : à z-index égal, le dernier du DOM passe devant
+      el.style.zIndex = onTop ? '2147483647' : '2147483646';
+      if (onTop) {
+        document.documentElement.append(el);
+      }
       el.style.opacity = text ? '1' : '0';
     },
-    // Au-dessus de la barre d'outils d'annotation
-    [key ? CAPTIONS[key][lang] : '', key === 'annotate' ? '96px' : '32px']
+    [key ? CAPTIONS[key][lang] : '', CAPTION_BOTTOM[key] ?? '32px', !!key?.startsWith('json')]
   );
 }
 
@@ -340,6 +360,82 @@ async function sceneMocks(sw, page, panel) {
   return panel;
 }
 
+/** Trois oublis : un guillemet, l'accolade fermante de « customer » et une virgule */
+const BROKEN_JSON = `{
+  "order": 209,
+  "status: "shipped",
+  "customer": {
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+  "items": [
+    { "sku": "MSC-01", "price": 9.99, "qty": 1 },
+    { "sku": "LIP-04", "price": 12.99 "qty": 2 }
+  ],
+  "total": 35.97
+}`;
+
+const JS_OBJECT = `{
+  // copied from the code
+  sku: 'MSC-01',
+  price: 9.99,
+  tags: ['beauty', 'new',],
+}`;
+
+/** Collage dans l'éditeur, sans passer par le presse-papiers du poste. */
+async function pasteInto(editor, text) {
+  await editor.click();
+  await editor.evaluate((el, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', value);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, text);
+}
+
+async function sceneJson(sw, page, panel) {
+  await caption(page, 'jsonErrors');
+  await goTo(panel, page, 'json-formatter');
+  const editor = panel.locator('#jsonEditorContainer .cm-content');
+  const bar = panel.locator('mmn-json-problem-bar');
+  const button = (icon) => panel.locator(`mmn-json-formatter button:has(mat-icon:text-is("${icon}"))`);
+  const json = () => editor.evaluate((el) => JSON.parse(el.innerText));
+
+  await pasteInto(editor, BROKEN_JSON);
+  await bar.waitFor();
+  await pause(page, 2800);
+
+  await caption(page, 'jsonFullscreen');
+  await tap(page, button('fullscreen'));
+  await pause(page, 1500);
+  for (let i = 0; i < 2; i++) {
+    await tap(page, button('chevron_right'));
+    await pause(page, 1900);
+  }
+
+  await caption(page, 'jsonRepair');
+  await tap(page, button('build'));
+  await bar.waitFor({ state: 'detached' });
+  const repaired = await json();
+  if (repaired.status !== 'shipped' || repaired.items?.length !== 2) {
+    throw new Error(`JSON mal réparé : ${JSON.stringify(repaired)}`);
+  }
+  await pause(page, 2600);
+  await tap(page, button('fullscreen_exit'));
+  await pause(page, 900);
+
+  await caption(page, 'jsonConvert');
+  await tap(page, button('delete'));
+  await pause(page, 400);
+  await pasteInto(editor, JS_OBJECT);
+  await pause(page, 1800);
+  await tap(page, button('view_timeline'));
+  await bar.waitFor({ state: 'detached' });
+  if ((await json()).sku !== 'MSC-01') {
+    throw new Error('Objet JavaScript non converti');
+  }
+  await pause(page, 2600);
+  return panel;
+}
+
 async function sceneTrack(sw, page, panel) {
   await caption(page, 'track');
   await goTo(panel, page, 'track');
@@ -406,6 +502,62 @@ async function sceneSearch(sw, page, panel) {
   await sw.evaluate(() => chrome.storage.local.set({ searchElementsActivated: false, tuelloElements: [] }));
   await pause(page, 400);
   return openPanel(sw, page);
+}
+
+/**
+ * Raccourci de l'extension (chrome.commands) : les touches simulées par Playwright n'atteignent pas
+ * le navigateur, on déclenche donc la commande elle-même. Attend le message de résultat de Tuello.
+ */
+async function runCommand(sw, page, command, resultKey) {
+  const messages = JSON.parse(await readFile(join(root, 'src', 'assets', 'i18n', `${lang}.json`), 'utf8'));
+  await sw.evaluate(async (name) => {
+    const [tab] = await chrome.tabs.query({ active: true });
+    chrome.commands.onCommand.dispatch(name, tab);
+  }, command);
+  const toast = page.locator('#tuello-toast');
+  await toast.filter({ hasText: messages[resultKey].split('{{')[0].trim() }).waitFor({ timeout: 15000 });
+  return Number(/\d+/.exec(await toast.textContent())?.[0]);
+}
+
+const FORM_FIELDS = 5;
+
+async function sceneForm(sw, page) {
+  const field = (id) => page.locator(`#checkout-form #${id}`);
+  // goto() et non reload(), qui restaurerait les champs déjà saisis
+  const openForm = async () => {
+    await page.goto(url);
+    await page.locator('#product-grid li').first().waitFor();
+    await scrollTo(page, '#checkout-form', 'center');
+  };
+
+  await caption(page, 'formSave');
+  await openForm();
+  for (const [id, text] of [
+    ['name', 'Grace Hopper'],
+    ['email', 'grace@example.com'],
+    ['address', '1 Compiler Avenue']
+  ]) {
+    await tap(page, field(id));
+    await page.keyboard.type(text, { delay: 45 });
+  }
+  await tap(page, field('shipping'));
+  await field('shipping').selectOption('express');
+  await pause(page, 400);
+  await tap(page, field('gift'));
+  await pause(page, 600);
+  const saved = await runCommand(sw, page, 'SAVE_FORM', 'mmn.form-memory.saved');
+  await pause(page, 2600);
+
+  await caption(page, 'formFill');
+  await openForm();
+  await pause(page, 1200);
+  const filled = await runCommand(sw, page, 'FILL_FORM', 'mmn.form-memory.filled');
+  if (saved !== FORM_FIELDS || filled !== FORM_FIELDS || (await field('name').inputValue()) !== 'Grace Hopper' || !(await field('gift').isChecked())) {
+    throw new Error(`Mémoire de formulaire : ${saved} champs mémorisés, ${filled} remplis`);
+  }
+  await pause(page, 3000);
+  // Le parcours enregistré ensuite part d'un formulaire vide, que reload() restaurerait
+  await page.evaluate(() => document.getElementById('checkout-form').reset());
 }
 
 async function sceneReplay(sw, page, panel) {
@@ -658,11 +810,15 @@ try {
 
   const t0 = Date.now();
   const step = (name) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s  ${name}`);
-  // Mise au point : SKIP=mocks,track,search passe directement aux scènes suivantes
+  // Mise au point : SKIP=mocks,json,track,search,form,replay saute les scènes nommées
   const skip = (process.env.SKIP ?? '').split(',');
   if (!skip.includes('mocks')) {
     panel = await sceneMocks(sw, page, panel);
     step('mocks');
+  }
+  if (!skip.includes('json')) {
+    panel = await sceneJson(sw, page, panel);
+    step('formateur JSON');
   }
   if (!skip.includes('track')) {
     panel = await sceneTrack(sw, page, panel);
@@ -672,10 +828,16 @@ try {
     panel = await sceneSearch(sw, page, panel);
     step('recherche');
   }
-  panel = await sceneReplay(sw, page, panel);
-  step('rejeu');
-  await sceneReport(sw, page, panel, workDir);
-  step('rapport');
+  if (!skip.includes('form')) {
+    await sceneForm(sw, page);
+    step('formulaire');
+  }
+  if (!skip.includes('replay')) {
+    panel = await sceneReplay(sw, page, panel);
+    step('rejeu');
+    await sceneReport(sw, page, panel, workDir);
+    step('rapport');
+  }
   await sceneMosaic(sw, page);
   step('mosaïque');
   await outro(page);
