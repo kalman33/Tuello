@@ -2,6 +2,11 @@
   z-index: 2;
 }
 
+// Un écran occupe toute la fenêtre (éditeur JSON)
+.mmn-fullscreen .navbar {
+  display: none;
+}
+
 @keyframes gradient {
   0%,
   100% {

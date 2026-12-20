@@ -1,0 +1,99 @@
+:host {
+  --problem-color: #b3261e;
+  --problem-bg: #fdecea;
+  --problem-mark-bg: #f9b4ae;
+
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-top: 2px solid var(--problem-color);
+  background: var(--problem-bg);
+  font-size: 13px;
+}
+
+:host-context(.black-theme) {
+  --problem-color: #f2a49e;
+  --problem-bg: #3b2321;
+  --problem-mark-bg: #8c2f28;
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.error-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  color: var(--problem-color);
+}
+
+// Une seule ligne, centrée sur l'erreur : le début est coupé à gauche, la fin à droite
+.excerpt {
+  display: flex;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: var(--mmn-field-bg, transparent);
+  color: inherit;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  white-space: pre;
+  cursor: pointer;
+
+  .before,
+  .after {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // Coupe le début du texte plutôt que la fin ; <bdi> garde l'ordre des caractères, et la
+  // marque gauche-à-droite empêche un espace final de passer au début
+  .before {
+    direction: rtl;
+
+    bdi::after {
+      content: '\200e';
+    }
+  }
+
+  mark {
+    flex-shrink: 0;
+    padding: 0 2px;
+    border-radius: 2px;
+    background: var(--problem-mark-bg);
+    color: inherit;
+    font-weight: bold;
+
+    // Caractère absent du texte : c'est celui à ajouter
+    &.missing {
+      background: transparent;
+      outline: 1px dashed var(--problem-color);
+      color: var(--problem-color);
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  .spacer {
+    flex: 1;
+  }
+
+  .counter {
+    font-variant-numeric: tabular-nums;
+  }
+}

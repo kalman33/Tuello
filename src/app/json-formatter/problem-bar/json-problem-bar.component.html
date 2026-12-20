@@ -1,0 +1,34 @@
+<div class="message" role="status">
+  <mat-icon class="error-icon">error_outline</mat-icon>
+  <span
+    ><strong>{{ 'mmn.json-formatter.problem.location' | translate: { line: problem().line, column: problem().column } }}</strong> {{ 'mmn.json-formatter.problem.' + problem().code | translate: problem().params }}</span
+  >
+</div>
+
+<button type="button" class="excerpt" (click)="showProblem.emit(index())" [matTooltip]="'mmn.json-formatter.problem.show' | translate" [attr.aria-label]="'mmn.json-formatter.problem.show' | translate">
+  <span class="before"
+    ><bdi>{{ excerpt().before }}</bdi></span
+  ><mark [class.missing]="excerpt().isMissing">{{ excerpt().marked }}</mark
+  ><span class="after">{{ excerpt().after }}</span>
+</button>
+
+<div class="actions">
+  @if (count() > 1) {
+    <button mat-icon-button [disabled]="index() === 0" (click)="showProblem.emit(index() - 1)" [matTooltip]="'mmn.json-formatter.problem.previous' | translate" [attr.aria-label]="'mmn.json-formatter.problem.previous' | translate">
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <span class="counter">{{ index() + 1 }} / {{ countLabel() }}</span>
+    <button mat-icon-button [disabled]="index() === count() - 1" (click)="showProblem.emit(index() + 1)" [matTooltip]="'mmn.json-formatter.problem.next' | translate" [attr.aria-label]="'mmn.json-formatter.problem.next' | translate">
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  }
+  <span class="spacer"></span>
+  <button mat-button (click)="repair.emit()" [matTooltip]="'mmn.json-formatter.repair.tooltip' | translate">
+    <mat-icon>build</mat-icon>
+    {{ 'mmn.json-formatter.repair' | translate }}
+  </button>
+  <button mat-flat-button color="primary" (click)="showProblem.emit(index())">
+    <mat-icon>my_location</mat-icon>
+    {{ 'mmn.json-formatter.problem.show' | translate }}
+  </button>
+</div>

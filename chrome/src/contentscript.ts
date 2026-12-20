@@ -24,6 +24,8 @@ let clickedElement: string;
 const prefix: string = '[ TUELLO ]';
 let mousedownListenerAdded = false;
 let dockedLeft = false;
+/** Le panneau occupe toute la page (éditeur JSON) */
+let fullscreen = false;
 // undefined tant que la lecture du storage n'a pas abouti (démarrage de la page)
 let verboseMode: boolean | undefined;
 
@@ -51,9 +53,11 @@ try {
 }
 
 /**
- * Applique la position du dock (gauche ou droite)
+ * Applique la position du dock (gauche ou droite) et la largeur du panneau
  */
 function applyDockPosition(iframe: HTMLIFrameElement, isVisible: boolean) {
+  // Masqué, il reprend sa largeur normale : IFRAME_OFFSET_PX ne le sortirait pas de l'écran
+  iframe.style.setProperty('width', isVisible && fullscreen ? '100%' : `${IFRAME_WIDTH_PX}px`, 'important');
   if (dockedLeft) {
     iframe.style.setProperty('left', '0', 'important');
     iframe.style.setProperty('right', 'auto', 'important');
@@ -863,6 +867,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       sendResponse();
       break;
+    case 'SET_FULLSCREEN': {
+      const iframe = document.getElementById('iframeTuello') as HTMLIFrameElement;
+      if (iframe) {
+        fullscreen = message.value;
+        applyDockPosition(iframe, show);
+      }
+      sendResponse();
+      break;
+    }
     case 'VIEW_CLICK_ACTION':
       previewClick(message.value);
       sendResponse();

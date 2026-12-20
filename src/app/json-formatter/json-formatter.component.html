@@ -15,10 +15,24 @@
         <mat-icon>delete</mat-icon>
         {{ 'mmn.json-formatter.button.clean' | translate }}
       </button>
+
+      <button
+        id="json-fullscreen"
+        class="fullscreen-button"
+        mat-button
+        (click)="toggleFullscreen()"
+        [matTooltip]="(fullscreen() ? 'mmn.json-formatter.button.exitFullscreen' : 'mmn.json-formatter.button.fullscreen') | translate"
+        [attr.aria-label]="(fullscreen() ? 'mmn.json-formatter.button.exitFullscreen' : 'mmn.json-formatter.button.fullscreen') | translate"
+      >
+        <mat-icon>{{ fullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+      </button>
     </div>
 
     <div id="guide-json-input" class="editor-wrapper">
       <div id="jsonEditorContainer" class="json-editor-container" [class.jse-theme-dark]="isBlackTheme"></div>
+      @if (problem(); as problem) {
+        <mmn-json-problem-bar [problem]="problem" [excerpt]="excerpt()" [index]="problemIndex()" [count]="problems().length" (showProblem)="showProblem($event)" (repair)="repairJson()" />
+      }
     </div>
   </div>
 </div>

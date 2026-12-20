@@ -1,12 +1,21 @@
 .editor-wrapper {
+  display: flex;
+  flex-direction: column;
   height: 80vh;
   border-radius: 4px;
   overflow: hidden;
 }
 
 .json-editor-container {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   width: 100%;
+
+  // Erreur de syntaxe de vanilla-jsoneditor, remplacée par mmn-json-problem-bar. Son message
+  // « document trop volumineux » reste affiché : l'éditeur est alors masqué (jse-hidden)
+  ::ng-deep .jse-contents:not(.jse-hidden) ~ .jse-message.jse-error {
+    display: none;
+  }
 }
 
 .button-row > button {
@@ -17,4 +26,46 @@
   margin-right: 20px;
   margin-bottom: 10px !important;
   line-height: 30px;
+}
+
+.button-row > .fullscreen-button {
+  min-width: 40px;
+  margin-left: auto;
+  margin-right: 0;
+
+  mat-icon {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    font-size: 24px;
+  }
+}
+
+// La barre de navigation est masquée par body.mmn-fullscreen
+:host(.fullscreen) {
+  position: fixed;
+  inset: 0;
+
+  .container {
+    display: flex;
+    box-sizing: border-box;
+    max-width: none;
+    height: 100%;
+    margin: 0;
+    padding: 10px;
+
+    > div {
+      display: flex;
+      flex: 1 !important;
+      flex-direction: column;
+      min-width: 0;
+      max-width: none !important;
+    }
+  }
+
+  .editor-wrapper {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
 }

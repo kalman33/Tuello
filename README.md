@@ -51,7 +51,8 @@ Core Features
 
 📋 JSON Tools
 
-- JSON Formatter: Beautify and validate JSON with detailed error reporting
+- JSON Formatter: Beautify and validate JSON, full-screen editing; JavaScript objects copied from code are converted to JSON
+- JSON error finder: paste a broken JSON and land on the cause of each error (missing bracket, comma or quote, invisible character…), with a plain explanation
 - JSON Viewer: Visualize JSON streams from the page as interactive trees
 - JSON5 support for flexible parsing
 
