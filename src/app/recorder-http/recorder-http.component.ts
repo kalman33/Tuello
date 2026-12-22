@@ -13,7 +13,6 @@ import { Router } from '@angular/router';
 import { ExtendedModule } from '@ngbracket/ngx-layout/extended';
 import { FlexModule } from '@ngbracket/ngx-layout/flex';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import JSON5 from 'json5';
 import { take } from 'rxjs';
 import { bodyConditionKey, bodyMatchWeight, mockDuplicateKey } from 'chrome/src/utils/bodyMatch';
 import { ContextMenuItem, createJSONEditor, JSONContent, JsonEditor, RenderContextMenuContext } from 'vanilla-jsoneditor';
@@ -22,6 +21,7 @@ import { ConfirmDialogComponent } from '../core/confirmation-dialog/confirmation
 import { BodyConditionDialogComponent, BodyConditionDialogData, BodyConditionDialogMode, BodyConditionDialogResult } from './body-condition-dialog/body-condition-dialog.component';
 import { ExportComponent } from './export/export.component';
 import { ImportDialogComponent, ImportMode } from './import-dialog/import-dialog.component';
+import { parseMocks } from './import-dialog/parse-mocks';
 import { MockProfile } from './models/mock-profile';
 import { ProfilesDialogComponent } from './profiles-dialog/profiles-dialog.component';
 import { TagElement } from './models/TagElement';
@@ -545,6 +545,16 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
     }, SAVE_DEBOUNCE_MS);
   }
 
+  /** Enregistre tout de suite, dans le profil actif, l'édition que scheduleUpdateData retardait */
+  private async savePendingEdit(): Promise<void> {
+    if (!this.saveDebounceId) {
+      return;
+    }
+    clearTimeout(this.saveDebounceId);
+    this.saveDebounceId = null;
+    await this.updateData();
+  }
+
   /**
    * Persiste l'état courant de l'éditeur sans toucher à la vue : appelée à la
    * destruction du composant, où un detectChanges() lèverait une erreur.
@@ -553,7 +563,8 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
     try {
       const jsonData = this.jsonEditorTree?.get() as JSONContent;
       if (jsonData?.json) {
-        this.recorderService.saveToLocalStorage(jsonData.json).then(() => this.notifyRecordsChange());
+        const records = Array.isArray(jsonData.json) ? jsonData.json.filter((r) => r !== undefined) : jsonData.json;
+        this.recorderService.saveToLocalStorage(records).then(() => this.notifyRecordsChange());
       }
     } catch (e) {
       console.warn('Tuello: sauvegarde finale des mocks impossible', e);
@@ -722,14 +733,11 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
       this.infoBar.open('Tuello: Format de fichier non reconnu', '', { duration: 2000, verticalPosition: 'top' });
       return;
     }
-    const fixedJsonString = extracted.replace(/(\{|,)\s*(\d+)\s*:/g, '$1 "$2":');
-    const data = this.replaceDynamicData(fixedJsonString);
     // Déférer le parsing JSON5 (potentiellement bloquant sur gros fichiers)
     // pour ne pas geler l'UI thread.
     setTimeout(() => {
       try {
-        const jsonData = JSON5.parse(data);
-        this.applyImportedData(jsonData);
+        this.applyImportedData(parseMocks(extracted));
       } catch (e) {
         this.infoBar.open('Tuello: Erreur de parsing JSON', '', { duration: 2000, verticalPosition: 'top' });
       }
@@ -737,15 +745,11 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
   }
 
   processJsonResult(jsonResult: string) {
-    const data = this.replaceDynamicData(jsonResult);
-    // Correction : Ajout de guillemets autour des nombres en tant que clés
-    const fixedJsonString = data.replace(/(\{|,)\s*(\d+)\s*:/g, '$1 "$2":');
     // Déférer le parsing JSON5 (potentiellement bloquant sur gros fichiers)
     // pour ne pas geler l'UI thread.
     setTimeout(() => {
       try {
-        const dataJson = JSON5.parse(fixedJsonString);
-        this.applyImportedData(dataJson);
+        this.applyImportedData(parseMocks(jsonResult));
       } catch (e) {
         this.infoBar.open('Tuello: Erreur de parsing JSON', '', { duration: 2000, verticalPosition: 'top' });
       }
@@ -793,12 +797,6 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
     this.infoBar.open(this.translate.instant('mmn.spy-http.import.message'), this.translate.instant('mmn.spy-http.import.success.action'), { duration: 2000 });
   }
 
-  replaceDynamicData(data) {
-    let ret = data.replace(/window\.location\.origin \+ "/g, '"###window.location.origin### ');
-    ret = ret.replace(/window\.location\.origin \+ '/g, "'###window.location.origin### ");
-    return ret;
-  }
-
   selectFile() {
     const dialogRef = this.dialog.open(ImportDialogComponent, {
       width: '400px'
@@ -843,16 +841,23 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
   }
 
   async onProfileChange(profileId: string) {
+    // Une édition encore en attente appartient au profil que l'on quitte
+    await this.savePendingEdit();
     await this.mockProfilesService.setActiveProfile(profileId);
     this.activeProfileId = profileId;
 
+    // Relus depuis le storage : la liste chargée à l'ouverture ignore les mocks modifiés ou
+    // enregistrés depuis, et les réécrivait par leur ancienne version au retour sur le profil.
+    this.profiles = await this.mockProfilesService.getProfiles();
     const profile = this.profiles.find((p) => p.id === profileId);
     if (profile) {
       await this.applyProfile(profile);
     }
   }
 
-  openProfilesDialog() {
+  async openProfilesDialog() {
+    // Le dialogue lit et réécrit les profils du storage
+    await this.savePendingEdit();
     const dialogRef = this.dialog.open(ProfilesDialogComponent, {
       width: '400px'
     });
