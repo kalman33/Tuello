@@ -60,6 +60,12 @@ interface ExtendedXMLHttpRequest extends XMLHttpRequest {
   xhrRequestHeaders?: Record<string, string>;
   xhrStartTime?: number;
   xhrStartTimestamp?: number;
+  // open(method, url, false) : l'application lit la réponse au retour de send()
+  xhrSync?: boolean;
+  // Requête comptée dans inFlightRequestCount et pas encore terminée
+  xhrInFlight?: boolean;
+  // Réponse mockée programmée, pas encore délivrée (délai du mock)
+  mockTimer?: ReturnType<typeof setTimeout>;
   interceptorManager?: InterceptorManager;
 }
 
@@ -122,6 +128,7 @@ const INTERCEPTOR_NAMES = {
 
 const originalOpen = XMLHttpRequest.prototype.open;
 const originalSend = XMLHttpRequest.prototype.send;
+const originalAbort = XMLHttpRequest.prototype.abort;
 const originalSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
 const originalFetch = window.fetch.bind(window);
 
@@ -259,6 +266,67 @@ const isExcludedUrl = (url: string): boolean => EXCLUDED_URL_PATTERNS.some((patt
 
 const sleepAsync = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Signal d'annulation d'un appel fetch (celui de l'init prime sur celui du Request). */
+const extractFetchSignal = (args: Parameters<typeof fetch>): AbortSignal | null | undefined => {
+  const init = args[1] as RequestInit | undefined;
+  if (init?.signal !== undefined) return init.signal;
+  return args[0] instanceof Request ? args[0].signal : undefined;
+};
+
+/**
+ * Délai d'un mock fetch, interrompu par l'AbortController de l'application comme le serait
+ * une vraie requête : sinon une recherche annulée recevait quand même sa réponse mockée.
+ */
+const waitMockDelay = (ms: number | undefined, signal: AbortSignal | null | undefined): Promise<void> => {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  if (!ms) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+};
+
+// Réponses au fil de l'eau (SSE, LLM, ndjson) : elles se terminent tard, voire jamais
+const STREAMING_CONTENT_TYPES = ['text/event-stream', 'ndjson', 'application/stream+json', 'application/jsonl', 'application/json-seq'] as const;
+const isStreamingContentType = (contentType: string | null): boolean => !!contentType && STREAMING_CONTENT_TYPES.some((type) => contentType.toLowerCase().includes(type));
+/** Taille maximale conservée d'une réponse au fil de l'eau (en caractères) */
+const STREAM_MAX_LENGTH = 2_000_000;
+
+/** Lit une réponse au fil de l'eau, sans accumuler au-delà du plafond ni une fois l'enregistrement coupé. */
+const readStreamText = async (response: Response, shouldContinue: () => boolean): Promise<string> => {
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+    if (text.length >= STREAM_MAX_LENGTH || !shouldContinue()) {
+      reader.cancel().catch(() => undefined);
+      return text;
+    }
+  }
+};
+
+/**
+ * Attente maximale de la lecture d'une réponse avant de la rendre à la page. La lecture se
+ * poursuit au-delà en arrière-plan ; ce court délai garantit seulement que les réponses
+ * ordinaires sont enregistrées avant que l'application ne réagisse (et ne change de page).
+ */
+const BODY_READ_MAX_WAIT_MS = 500;
+const waitBounded = (task: Promise<void>): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([task, new Promise<void>((resolve) => (timer = setTimeout(resolve, BODY_READ_MAX_WAIT_MS)))]).then(() => clearTimeout(timer));
+};
+
 const HTTP_STATUS_TEXT: Record<number, string> = {
   200: 'OK',
   201: 'Created',
@@ -348,6 +416,9 @@ const defaultMockContentType = (record: TuelloRecord): string => (isRawTextMockR
 // réponse casserait les patterns d'annulation de l'application.
 const isAbortError = (error: unknown): boolean => !!error && typeof error === 'object' && (error as { name?: string }).name === 'AbortError';
 
+// abort(raison) et AbortSignal.timeout() rejettent avec une autre erreur qu'AbortError
+const isFetchAborted = (error: unknown, args: Parameters<typeof fetch>): boolean => isAbortError(error) || !!extractFetchSignal(args)?.aborted;
+
 // Clone la réponse du mock pour éviter que l'application consommatrice ne mute
 // l'objet stocké dans le record (sinon les appels suivants renvoient la version modifiée).
 const cloneMockResponse = (response: unknown): unknown => {
@@ -419,8 +490,12 @@ const buildMockHeaders = (responseBody: string, recordHeaders?: Record<string, s
 };
 
 // Une origine opaque (page sandboxée, about:blank) vaut "null" : postMessage
-// échouerait avec cette valeur en cible.
-const POST_TARGET_ORIGIN = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*';
+// échouerait avec cette valeur en cible. window.origin et non location.origin : dans une
+// iframe sandboxée, location.origin reste celle de l'URL et aucun message n'arrivait.
+const POST_TARGET_ORIGIN = window.origin && window.origin !== 'null' ? window.origin : '*';
+
+/** Body enregistré : objet si c'est une chaîne JSON, tel quel sinon (même règle XHR et fetch). */
+const parseRecordedBody = (body: unknown): unknown => (typeof body === 'string' ? tryParseJson(body) : body);
 
 const generateRequestId = (): string => Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 
@@ -953,7 +1028,7 @@ const readFetchRequestBody = async (args: Parameters<typeof fetch>): Promise<unk
  * pour les types binaires. On renvoyait systématiquement l'objet JSON.
  */
 const buildXhrResponseValue = (responseType: XMLHttpRequestResponseType, record: TuelloRecord, responseBody: string): unknown => {
-  if (!responseBody) return responseType === 'json' || responseType === 'document' ? null : '';
+  if (!responseBody && (responseType === 'json' || responseType === 'document')) return null;
 
   switch (responseType) {
     case 'json':
@@ -964,7 +1039,7 @@ const buildXhrResponseValue = (responseType: XMLHttpRequestResponseType, record:
       }
       return cloneMockResponse(record.response);
     case 'blob':
-      return new Blob([responseBody], { type: 'application/json' });
+      return new Blob([responseBody], { type: getRecordContentType(record.headers) || defaultMockContentType(record) });
     case 'arraybuffer':
       return new TextEncoder().encode(responseBody).buffer;
     case 'document':
@@ -975,38 +1050,72 @@ const buildXhrResponseValue = (responseType: XMLHttpRequestResponseType, record:
   }
 };
 
+// Propriétés posées sur l'instance pour masquer celles de XMLHttpRequest.prototype
+const MOCKED_XHR_PROPERTIES = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseURL', 'getResponseHeader', 'getAllResponseHeaders'] as const;
+
+const defineXhrProperties = (xhr: ExtendedXMLHttpRequest, values: Partial<Record<(typeof MOCKED_XHR_PROPERTIES)[number], unknown>>): void => {
+  for (const [name, value] of Object.entries(values)) {
+    Object.defineProperty(xhr, name, { configurable: true, writable: true, value });
+  }
+};
+
+/** Rend au XHR ses vraies propriétés : réutilisé après un mock, il affichait encore l'ancienne réponse. */
+const clearMockedXhr = (xhr: ExtendedXMLHttpRequest): void => {
+  for (const name of MOCKED_XHR_PROPERTIES) {
+    delete (xhr as unknown as Record<string, unknown>)[name];
+  }
+};
+
+/** Annule la réponse mockée en attente (délai ou file d'attente). Retourne false s'il n'y en avait pas. */
+const cancelPendingMockXhr = (xhr: ExtendedXMLHttpRequest): boolean => {
+  let cancelled = false;
+  if (xhr.mockTimer !== undefined) {
+    clearTimeout(xhr.mockTimer);
+    xhr.mockTimer = undefined;
+    cancelled = true;
+  }
+  const queued = pendingMockXhrQueue.findIndex((pending) => pending.xhr === xhr);
+  if (queued >= 0) {
+    pendingMockXhrQueue.splice(queued, 1);
+    cancelled = true;
+  }
+  return cancelled;
+};
+
 /**
  * Applique un record en réponse à un XHR intercepté.
- * Les propriétés sont posées immédiatement (l'application peut les lire au retour
- * de send()) et les évènements dispatchés en asynchrone, pour laisser le temps
- * d'attacher les listeners.
+ * La réponse n'est posée qu'au moment des évènements : pendant le délai du mock, readyState
+ * doit rester celui d'une requête en cours, car Angular et RxJS n'appellent abort() que s'il
+ * ne vaut pas DONE. Seul un XHR synchrone la reçoit au retour de send().
  */
 const applyMockToXhr = (xhr: ExtendedXMLHttpRequest, record: TuelloRecord, url: string): void => {
-  const status = normalizeHttpStatus(record.httpCode);
-  const responseBody = BODYLESS_STATUS.has(status) ? '' : serializeMockBody(record);
-  // xhr.responseType doit être lu avant que les propriétés ne soient redéfinies
-  const mockedResponse = buildXhrResponseValue(xhr.responseType, record, responseBody);
-
-  Object.defineProperty(xhr, 'readyState', { writable: true, value: XMLHttpRequest.DONE });
-  Object.defineProperty(xhr, 'status', { writable: true, value: status });
-  Object.defineProperty(xhr, 'statusText', { writable: true, value: getStatusText(status) });
-  Object.defineProperty(xhr, 'responseText', { writable: true, value: responseBody });
-  Object.defineProperty(xhr, 'response', { writable: true, value: mockedResponse });
-  Object.defineProperty(xhr, 'responseURL', { writable: true, value: url });
-
-  const mockHeaders = buildMockHeaders(responseBody, record.headers, defaultMockContentType(record));
-
-  xhr.getResponseHeader = (name: string) => mockHeaders[name.toLowerCase()] ?? null;
-  xhr.getAllResponseHeaders = () =>
-    Object.entries(mockHeaders)
-      .map(([key, value]) => `${key}: ${value}`)
-      .join('\r\n');
+  const setResponse = () => {
+    const status = normalizeHttpStatus(record.httpCode);
+    const responseBody = BODYLESS_STATUS.has(status) ? '' : serializeMockBody(record);
+    const mockHeaders = buildMockHeaders(responseBody, record.headers, defaultMockContentType(record));
+    defineXhrProperties(xhr, {
+      readyState: XMLHttpRequest.DONE,
+      status,
+      statusText: getStatusText(status),
+      responseText: responseBody,
+      response: buildXhrResponseValue(xhr.responseType, record, responseBody),
+      responseURL: resolveRelativeUrl(url),
+      getResponseHeader: (name: string) => mockHeaders[name.toLowerCase()] ?? null,
+      getAllResponseHeaders: () =>
+        Object.entries(mockHeaders)
+          .map(([key, value]) => `${key}: ${value}`)
+          .join('\r\n')
+    });
+  };
 
   logMockApplied('XHR', xhr.xhrMethod, url, record);
+  if (xhr.xhrSync) setResponse();
 
   // dispatchEvent('readystatechange') déclenche déjà le handler xhr.onreadystatechange
   // — ne pas appeler originalCallback manuellement, sinon il est invoqué 2 fois.
-  setTimeout(() => {
+  xhr.mockTimer = setTimeout(() => {
+    xhr.mockTimer = undefined;
+    if (!xhr.xhrSync) setResponse();
     xhr.dispatchEvent(new Event('readystatechange'));
     xhr.dispatchEvent(new Event('load'));
     xhr.dispatchEvent(new Event('loadend'));
@@ -1077,15 +1186,10 @@ const resolvePendingMockFetch = (pending: (typeof pendingMockFetchQueue)[number]
 
   if (record) {
     logMockApplied("Fetch, file d'attente", method, url, record);
-    if (record.delay) {
-      setTimeout(() => {
-        decInFlightRequests();
-        resolve(createMockedResponse(new Response(), record));
-      }, record.delay);
-    } else {
-      decInFlightRequests();
-      resolve(createMockedResponse(new Response(), record));
-    }
+    waitMockDelay(record.delay, extractFetchSignal(args))
+      .then(() => resolve(createMockedResponse(new Response(), record)))
+      .catch(reject)
+      .then(decInFlightRequests);
   } else {
     // Pas de mock trouvé - laisser passer la requête normalement
     logData('- Mock HTTP - Pas de mock pour ' + url + ' - Requête envoyée normalement');
@@ -1097,7 +1201,7 @@ const resolvePendingMockFetch = (pending: (typeof pendingMockFetchQueue)[number]
       })
       .catch((error) => {
         // Un abort doit rester un abort : seule une erreur réseau/CORS devient une 404
-        if (isAbortError(error)) {
+        if (isFetchAborted(error, args)) {
           decInFlightRequests();
           reject(error);
           return;
@@ -1258,6 +1362,23 @@ const fetchDurations = new WeakMap<Response, number>();
 // `performance.now()` (fetchStartTime) n'est pas convertible en temps absolu sans timeOrigin.
 const fetchStartTimestamps = new WeakMap<Response, number>();
 
+// Body des requêtes envoyées sous forme de Request, lu avant leur envoi
+const fetchRequestBodies = new WeakMap<Response, Promise<unknown>>();
+const copyRequestBody = ([input, init]: Parameters<typeof fetch>): Promise<unknown> | undefined => {
+  if (!(input instanceof Request) || init?.body || !input.body || input.bodyUsed) return undefined;
+  // Fichiers et formulaires multipart : illisibles en texte
+  if (/multipart|octet-stream|image|video|audio/i.test(input.headers.get('content-type') || '')) return undefined;
+  try {
+    return input
+      .clone()
+      .text()
+      .then(parseRecordedBody)
+      .catch(() => undefined);
+  } catch {
+    return undefined;
+  }
+};
+
 // Compteur de requêtes en vol, utilisé par la détection de stabilisation du DOM
 // (capture auto après clic, voir plus bas). Suivi inconditionnel : coût négligeable,
 // évite d'avoir à activer/désactiver l'instrumentation elle-même.
@@ -1273,10 +1394,36 @@ const decInFlightRequests = (): void => {
 // Surcharge XMLHttpRequest
 // ============================================================================
 
+function endXhrInFlight(this: ExtendedXMLHttpRequest): void {
+  if (!this.xhrInFlight) return;
+  this.xhrInFlight = false;
+  decInFlightRequests();
+}
+
+/** Annulation d'une réponse mockée en attente : mêmes évènements que pour une vraie requête. */
+XMLHttpRequest.prototype.abort = function (this: ExtendedXMLHttpRequest): void {
+  if (!cancelPendingMockXhr(this)) {
+    return originalAbort.call(this);
+  }
+  defineXhrProperties(this, { readyState: XMLHttpRequest.DONE, status: 0, statusText: '' });
+  this.dispatchEvent(new Event('readystatechange'));
+  this.dispatchEvent(new ProgressEvent('abort'));
+  this.dispatchEvent(new ProgressEvent('loadend'));
+  // Un handler a pu relancer une requête sur ce même XHR : ne pas l'interrompre
+  if (this.xhrInFlight) return;
+  clearMockedXhr(this);
+  return originalAbort.call(this);
+};
+
 XMLHttpRequest.prototype.open = function (this: ExtendedXMLHttpRequest, method: string, url: string | URL, ...args: unknown[]): void {
+  // Réutilisation du même XHR : la requête précédente, mockée ou non, est terminée
+  cancelPendingMockXhr(this);
+  clearMockedXhr(this);
+  endXhrInFlight.call(this);
   this.interceptorManager = manager;
   this.originalURL = url.toString();
   this.xhrMethod = method;
+  this.xhrSync = args[0] === false;
   // open() réinitialise les headers côté navigateur : idem ici pour un XHR réutilisé
   this.xhrRequestHeaders = {};
   return originalOpen.call(this, method, url, ...(args as [boolean?, string?, string?]));
@@ -1304,7 +1451,8 @@ XMLHttpRequest.prototype.send = function (this: ExtendedXMLHttpRequest, body?: D
   // réponses mockées (applyMockToXhr dispatch aussi 'loadend') et la mise en queue le temps
   // que les records soient prêts.
   incInFlightRequests();
-  this.addEventListener('loadend', decInFlightRequests, { once: true });
+  this.xhrInFlight = true;
+  this.addEventListener('loadend', endXhrInFlight, { once: true });
 
   // Si le mode mock est activé
   if (mockUserActivated) {
@@ -1354,8 +1502,7 @@ XMLHttpRequest.prototype.send = function (this: ExtendedXMLHttpRequest, body?: D
       'error',
       () => {
         logData(`- Tuello HTTP - Erreur XHR (probablement CORS) pour ${url}`);
-        Object.defineProperty(this, 'status', { writable: true, value: 404 });
-        Object.defineProperty(this, 'statusText', { writable: true, value: 'Not Found' });
+        defineXhrProperties(this, { status: 404, statusText: 'Not Found' });
       },
       { once: true }
     );
@@ -1396,16 +1543,22 @@ window.fetch = async (...args: Parameters<typeof fetch>): Promise<Response> => {
     const record = findMockRecord(url, method, () => fetchBody);
     if (record) {
       logMockApplied('Fetch', method, url, record);
-      if (record.delay) await sleepAsync(record.delay);
-      decInFlightRequests();
-      return createMockedResponse(new Response(), record);
+      try {
+        await waitMockDelay(record.delay, extractFetchSignal(args));
+        return createMockedResponse(new Response(), record);
+      } finally {
+        decInFlightRequests();
+      }
     }
   }
 
   // Si on arrive ici, c'est que soit le mock est désactivé,
   // soit l'URL n'est vraiment pas dans la liste des mocks.
   try {
+    // Le body d'un Request n'est plus lisible une fois la requête partie : lu sur une copie avant
+    const requestBody = intercepteurHTTPRecorder.isActive ? copyRequestBody(args) : undefined;
     const response = await originalFetch(...args);
+    if (requestBody) fetchRequestBodies.set(response, requestBody);
     fetchDurations.set(response, Math.round(performance.now() - fetchStartTime));
     fetchStartTimestamps.set(response, fetchStartTimestamp);
     return manager.runInterceptorsFetch(response, ...args);
@@ -1413,13 +1566,13 @@ window.fetch = async (...args: Parameters<typeof fetch>): Promise<Response> => {
     // Échec réseau complet (CORS, DNS, connexion refusée...) : aucune réponse à enregistrer
     // dans la section HTTP du rapport, sans ça cet échec restait invisible partout. Un abort
     // est volontaire (navigation, démontage de composant...) : pas une erreur à remonter.
-    if (!isAbortError(error)) {
+    if (!isFetchAborted(error, args)) {
       pushConsoleEntry('error', `Requête réseau échouée : ${method} ${url} — ${error}`);
     }
     // Hors mode mock, Tuello doit être transparent : une erreur réseau reste une
     // erreur réseau (offline, DNS, CORS...), sinon l'application ne peut plus la
     // distinguer d'une vraie 404. Un abort doit toujours rejeter, mock ou pas.
-    if (!mockUserActivated || isAbortError(error)) {
+    if (!mockUserActivated || isFetchAborted(error, args)) {
       throw error;
     }
     // Mock actif : une requête non mockée bloquée par CORS ne doit pas casser la page
@@ -1487,6 +1640,17 @@ intercepteurHTTPMock.interceptFetch = async function (response: Response, ...arg
 
 // --- Recorder Interceptor ---
 
+/**
+ * Réponse d'un XHR terminé. responseText lève une InvalidStateError dès que responseType vaut
+ * autre chose que '' ou 'text' : avec 'json' (défaut de RxJS ajax), aucune requête n'était
+ * enregistrée. Les types binaires lèvent toujours, il n'y a rien d'exploitable à garder.
+ */
+const readXhrResponse = (req: XMLHttpRequest): unknown => {
+  // Copie : l'application reçoit ce même objet et peut le modifier
+  if (req.responseType === 'json') return cloneMockResponse(req.response) ?? '';
+  return req.responseText ? tryParseJson(req.responseText) : '';
+};
+
 intercepteurHTTPRecorder.interceptXHR = function (req: ExtendedXMLHttpRequest): void {
   if (!this.isActive) return;
 
@@ -1494,83 +1658,77 @@ intercepteurHTTPRecorder.interceptXHR = function (req: ExtendedXMLHttpRequest): 
 
   // Utiliser addEventListener au lieu de wrapper onreadystatechange
   // pour capturer les requêtes même quand l'app utilise addEventListener
-  req.addEventListener('loadend', function () {
-    const url = req.responseURL;
-    if (!url || typeof url !== 'string') return;
+  req.addEventListener(
+    'loadend',
+    function () {
+      const url = req.responseURL;
+      if (!url || typeof url !== 'string') return;
 
-    if (isExcludedUrl(url)) {
-      logData(`- Capture auto HTTP - URL exclue, non enregistrée : ${url}`);
-      return;
-    }
+      if (isExcludedUrl(url)) {
+        logData(`- Capture auto HTTP - URL exclue, non enregistrée : ${url}`);
+        return;
+      }
 
-    const contentType = req.getResponseHeader('Content-Type');
-    if (isBinaryContentType(contentType)) {
-      logData(`- Capture auto HTTP - Réponse binaire ignorée (Content-Type : ${contentType}) pour ${url}`);
-      return;
-    }
+      const contentType = req.getResponseHeader('Content-Type');
+      if (isBinaryContentType(contentType)) {
+        logData(`- Capture auto HTTP - Réponse binaire ignorée (Content-Type : ${contentType}) pour ${url}`);
+        return;
+      }
 
-    try {
-      // tryParseJson ne lève jamais : un corps d'erreur non-JSON (page HTML, texte brut — très
-      // fréquent sur un 4xx/5xx) est quand même enregistré, avec le texte brut comme réponse,
-      // plutôt que d'être perdu silencieusement comme le faisait JSON.parse ici auparavant.
-      const response = req.responseText ? tryParseJson(req.responseText) : '';
+      try {
+        // tryParseJson ne lève jamais : un corps d'erreur non-JSON (page HTML, texte brut — très
+        // fréquent sur un 4xx/5xx) est quand même enregistré, avec le texte brut comme réponse,
+        // plutôt que d'être perdu silencieusement comme le faisait JSON.parse ici auparavant.
+        const response = readXhrResponse(req);
 
-      // Capturer les headers de réponse (en conservant la casse originale)
-      const headers: Record<string, string> = {};
-      const allHeaders = req.getAllResponseHeaders();
-      if (allHeaders) {
-        allHeaders.split('\r\n').forEach((line) => {
-          const idx = line.indexOf(': ');
-          if (idx > 0) {
-            headers[line.substring(0, idx)] = line.substring(idx + 2);
+        // Capturer les headers de réponse (en conservant la casse originale)
+        const headers: Record<string, string> = {};
+        const allHeaders = req.getAllResponseHeaders();
+        if (allHeaders) {
+          allHeaders.split('\r\n').forEach((line) => {
+            const idx = line.indexOf(': ');
+            if (idx > 0) {
+              headers[line.substring(0, idx)] = line.substring(idx + 2);
+            }
+          });
+        }
+
+        const duration = typeof req.xhrStartTime === 'number' ? Math.round(performance.now() - req.xhrStartTime) : undefined;
+        const requestId = generateRequestId();
+
+        const message: HttpMessage = {
+          type: MESSAGE_TYPES.RECORD_HTTP,
+          url,
+          delay: 0,
+          response,
+          status: req.status,
+          method: req.xhrMethod || '',
+          duration,
+          timestamp: req.xhrStartTimestamp ?? Date.now(),
+          requestId,
+          body: parseRecordedBody(req.xhrBody),
+          hrefLocation: window.location.href,
+          frameLevel: FRAME_LEVEL,
+          headers,
+          requestHeaders: req.xhrRequestHeaders
+        };
+
+        if (dispatchRecordedMessage(message)) {
+          logData(`- Capture auto HTTP - RECORD_HTTP envoyé (XHR) pour ${requestId}, toggle actif : ${autoScreenshotOnHttpActivated}`);
+          if (autoScreenshotOnHttpActivated) {
+            startSettleWatch(requestId);
           }
-        });
-      }
-
-      // Tenter de parser le body si c'est du JSON string
-      let parsedBody: unknown = req.xhrBody;
-      if (typeof req.xhrBody === 'string') {
-        try {
-          parsedBody = JSON.parse(req.xhrBody);
-        } catch {
-          // Garder le body tel quel s'il n'est pas du JSON
+        } else {
+          logData(`- Capture auto HTTP - Enregistrement non activé, requête mise en file d'attente (${requestId}) pour ${url}`);
         }
+      } catch {
+        // req.responseText (ou getAllResponseHeaders) peut lever une InvalidStateError quand
+        // responseType vaut 'blob'/'arraybuffer'/'document' : rien d'exploitable à enregistrer.
+        logData('- Capture auto HTTP - Problème non bloquant de lecture de la réponse pour l url : ' + url);
       }
-
-      const duration = typeof req.xhrStartTime === 'number' ? Math.round(performance.now() - req.xhrStartTime) : undefined;
-      const requestId = generateRequestId();
-
-      const message: HttpMessage = {
-        type: MESSAGE_TYPES.RECORD_HTTP,
-        url,
-        delay: 0,
-        response,
-        status: req.status,
-        method: req.xhrMethod || '',
-        duration,
-        timestamp: req.xhrStartTimestamp ?? Date.now(),
-        requestId,
-        body: parsedBody,
-        hrefLocation: window.location.href,
-        frameLevel: FRAME_LEVEL,
-        headers,
-        requestHeaders: req.xhrRequestHeaders
-      };
-
-      if (dispatchRecordedMessage(message)) {
-        logData(`- Capture auto HTTP - RECORD_HTTP envoyé (XHR) pour ${requestId}, toggle actif : ${autoScreenshotOnHttpActivated}`);
-        if (autoScreenshotOnHttpActivated) {
-          startSettleWatch(requestId);
-        }
-      } else {
-        logData(`- Capture auto HTTP - Enregistrement non activé, requête mise en file d'attente (${requestId}) pour ${url}`);
-      }
-    } catch {
-      // req.responseText (ou getAllResponseHeaders) peut lever une InvalidStateError quand
-      // responseType vaut 'blob'/'arraybuffer'/'document' : rien d'exploitable à enregistrer.
-      logData('- Capture auto HTTP - Problème non bloquant de lecture de la réponse pour l url : ' + url);
-    }
-  });
+    },
+    { once: true }
+  );
 };
 
 intercepteurHTTPRecorder.interceptFetch = async function (response: Response, ...args: unknown[]): Promise<Response> {
@@ -1594,18 +1752,16 @@ intercepteurHTTPRecorder.interceptFetch = async function (response: Response, ..
     return response;
   }
 
-  let responseData: unknown;
-
-  // Un corps d'erreur (4xx/5xx) est très souvent du HTML ou du texte brut plutôt que du JSON :
-  // response.json() lèverait et toute la requête serait perdue (c'était le cas auparavant).
-  // On retombe sur le texte brut, comme pour XHR via tryParseJson.
+  // Copié avant de rendre la réponse à la page, qui va en consommer le corps
+  let copy: Response;
   try {
-    const text = await response.clone().text();
-    responseData = text ? tryParseJson(text) : '';
+    copy = response.clone();
   } catch {
-    // Corps illisible (déjà consommé, stream cassé...) : rien d'exploitable à enregistrer.
+    // Corps déjà consommé : rien d'exploitable à enregistrer.
     return response;
   }
+  const streaming = isStreamingContentType(contentType);
+  const requestBody = fetchRequestBodies.get(response);
 
   // Capturer les headers de réponse (en conservant la casse originale)
   const headers: Record<string, string> = {};
@@ -1627,23 +1783,39 @@ intercepteurHTTPRecorder.interceptFetch = async function (response: Response, ..
     duration: fetchDurations.get(response),
     timestamp: fetchStartTimestamps.get(response) ?? Date.now(),
     requestId,
-    body: init?.body as unknown,
+    body: parseRecordedBody(init?.body),
     hrefLocation: window.location.href,
     frameLevel: FRAME_LEVEL,
-    response: responseData,
     headers,
     requestHeaders: extractFetchRequestHeaders(input, init)
   };
 
-  if (dispatchRecordedMessage(message)) {
-    logData(`- Capture auto HTTP - RECORD_HTTP envoyé (fetch) pour ${requestId}, toggle actif : ${autoScreenshotOnHttpActivated}`);
-    if (autoScreenshotOnHttpActivated) {
-      startSettleWatch(requestId);
+  const recordResponse = async (): Promise<void> => {
+    try {
+      // Un corps d'erreur (4xx/5xx) est très souvent du HTML ou du texte brut plutôt que du
+      // JSON : on retombe sur le texte brut, comme pour XHR via tryParseJson.
+      const text = streaming ? await readStreamText(copy, () => this.isActive) : await copy.text();
+      message.response = text ? tryParseJson(text) : '';
+    } catch {
+      // Corps illisible (requête annulée, stream cassé...) : rien d'exploitable à enregistrer.
+      return;
     }
-  } else {
-    logData(`- Capture auto HTTP - Enregistrement non activé, requête mise en file d'attente (${requestId}) pour ${response.url || requestUrl}`);
-  }
+    if (requestBody) message.body = await requestBody;
 
+    if (dispatchRecordedMessage(message)) {
+      logData(`- Capture auto HTTP - RECORD_HTTP envoyé (fetch) pour ${requestId}, toggle actif : ${autoScreenshotOnHttpActivated}`);
+      if (autoScreenshotOnHttpActivated) {
+        startSettleWatch(requestId);
+      }
+    } else {
+      logData(`- Capture auto HTTP - Enregistrement non activé, requête mise en file d'attente (${requestId}) pour ${message.url}`);
+    }
+  };
+
+  // La lecture se fait en arrière-plan : attendre la fin du corps retenait les réponses au
+  // fil de l'eau (SSE, LLM) jusqu'à leur dernier octet.
+  const recorded = recordResponse();
+  if (!streaming) await waitBounded(recorded);
   return response;
 };
 
@@ -1685,7 +1857,9 @@ const flushConsoleBuffer = (): void => {
     consoleFlushTimer = null;
   }
   if (!consoleLogBuffer.length) return;
-  window.top?.postMessage({ type: 'RECORD_CONSOLE_LOG_BATCH', entries: consoleLogBuffer }, POST_TARGET_ORIGIN);
+  // À sa propre fenêtre : chaque frame a son content script, et une iframe d'une autre origine
+  // ne peut rien poster à la page principale (ses logs étaient perdus).
+  window.postMessage({ type: 'RECORD_CONSOLE_LOG_BATCH', entries: consoleLogBuffer }, POST_TARGET_ORIGIN);
   consoleLogBuffer = [];
 };
 
@@ -1786,58 +1960,75 @@ intercepteurHTTPTags.interceptXHR = function (req: ExtendedXMLHttpRequest): void
   const self = this;
 
   // Utiliser addEventListener au lieu de wrapper onreadystatechange
-  req.addEventListener('loadend', function () {
-    const url = req.responseURL;
-    if (url && typeof url === 'string' && !isExcludedUrl(url)) {
-      // Lire responseText lève une InvalidStateError quand responseType vaut
-      // 'blob'/'arraybuffer'/'document' : ces réponses ne nous intéressent pas.
-      let response: unknown;
-      try {
-        response = tryParseJson(req.responseText);
-      } catch {
-        return;
-      }
+  req.addEventListener(
+    'loadend',
+    function () {
+      const url = req.responseURL;
+      if (url && typeof url === 'string' && !isExcludedUrl(url)) {
+        // Lire responseText lève une InvalidStateError quand responseType vaut
+        // 'blob'/'arraybuffer'/'document' : ces réponses ne nous intéressent pas.
+        let response: unknown;
+        try {
+          response = readXhrResponse(req);
+        } catch {
+          return;
+        }
 
-      const message: HttpMessage = {
-        type: MESSAGE_TYPES.ADD_HTTP_CALL_FOR_TAGS,
-        url,
-        response
-      };
+        const message: HttpMessage = {
+          type: MESSAGE_TYPES.ADD_HTTP_CALL_FOR_TAGS,
+          url,
+          response
+        };
 
-      if (self.userActivation) {
-        flushQueue(window.top, messageForHTTPTagsQueue);
-        sendMessage(window.top, message);
-      } else {
-        addToQueue(message, messageForHTTPTagsQueue);
+        if (self.userActivation) {
+          flushQueue(window.top, messageForHTTPTagsQueue);
+          sendMessage(window.top, message);
+        } else {
+          addToQueue(message, messageForHTTPTagsQueue);
+        }
       }
-    }
-  });
+    },
+    { once: true }
+  );
 };
 
 intercepteurHTTPTags.interceptFetch = async function (response: Response): Promise<Response> {
   if (!this.isActive) return response;
   if (!response?.url || typeof response.url !== 'string') return response;
 
-  let responseData: unknown;
+  // Flux sans fin prévisible : pas de valeur à afficher dans un tag
+  if (isStreamingContentType(response.headers.get('Content-Type')) || isBinaryContentType(response.headers.get('Content-Type'))) return response;
+
+  let copy: Response;
   try {
-    responseData = await response.clone().json();
-  } catch (error) {
-    responseData = error;
+    copy = response.clone();
+  } catch {
+    return response;
   }
 
-  const message: HttpMessage = {
-    type: MESSAGE_TYPES.ADD_HTTP_CALL_FOR_TAGS,
-    url: response.url,
-    response: responseData
+  const sendTagCall = async (): Promise<void> => {
+    let text: string;
+    try {
+      text = await copy.text();
+    } catch {
+      return;
+    }
+    const message: HttpMessage = {
+      type: MESSAGE_TYPES.ADD_HTTP_CALL_FOR_TAGS,
+      url: response.url,
+      response: tryParseJson(text)
+    };
+
+    if (this.userActivation) {
+      flushQueue(window.top, messageForHTTPTagsQueue);
+      sendMessage(window.top, message);
+    } else if (this.isActive) {
+      addToQueue(message, messageForHTTPTagsQueue);
+    }
   };
 
-  if (this.userActivation) {
-    flushQueue(window.top, messageForHTTPTagsQueue);
-    sendMessage(window.top, message);
-  } else {
-    addToQueue(message, messageForHTTPTagsQueue);
-  }
-
+  // Rien n'exige l'ordre ici : la page n'attend pas
+  sendTagCall();
   return response;
 };
 
@@ -1876,7 +2067,7 @@ const finishSettleWatch = (requestId: string): void => {
   clearTimeout(watch.timeoutTimer);
   pendingSettleWatches.delete(requestId);
   logData(`- Capture auto HTTP - Veille terminée pour ${requestId}, envoi HTTP_SETTLED`);
-  window.top?.postMessage({ type: 'HTTP_SETTLED', requestId }, POST_TARGET_ORIGIN);
+  window.postMessage({ type: 'HTTP_SETTLED', requestId }, POST_TARGET_ORIGIN);
 };
 
 const pollNetworkIdle = (requestId: string): void => {
@@ -2014,13 +2205,15 @@ window.addEventListener(
               .then((response) => manager.runInterceptorsFetch(response, ...pendingArgs))
               .then(resolve)
               .catch((error) => {
-                if (isAbortError(error)) {
+                if (isFetchAborted(error, pendingArgs)) {
                   reject(error);
                   return;
                 }
                 logData(`- Mock HTTP - Erreur fetch drainé pour ${pendingUrl}: ${error}`);
                 resolve(buildFallbackResponse(pendingUrl));
-              });
+              })
+              // Compté au départ de l'appel : sans ça, le réseau ne redevenait jamais « calme »
+              .then(decInFlightRequests);
           }
 
           mockIndexExact.clear();

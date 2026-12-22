@@ -180,7 +180,7 @@
      * pour les types binaires.
      */
     const buildXhrResponseValue = (responseType: XMLHttpRequestResponseType, record: TuelloRecord, responseBody: string): unknown => {
-      if (!responseBody) return responseType === 'json' || responseType === 'document' ? null : '';
+      if (!responseBody && (responseType === 'json' || responseType === 'document')) return null;
 
       switch (responseType) {
         case 'json':
@@ -191,7 +191,7 @@
           }
           return cloneMockResponse(record.response);
         case 'blob':
-          return new Blob([responseBody], { type: defaultMockContentType(record) });
+          return new Blob([responseBody], { type: getRecordContentType(record.headers) || defaultMockContentType(record) });
         case 'arraybuffer':
           return new TextEncoder().encode(responseBody).buffer;
         case 'document':
@@ -756,6 +756,7 @@
 
     const originalOpen = window.XMLHttpRequest.prototype.open;
     const originalSend = window.XMLHttpRequest.prototype.send;
+    const originalAbort = window.XMLHttpRequest.prototype.abort;
     const originalFetch = window.fetch.bind(window);
 
     // ============================================================================
@@ -778,10 +779,46 @@
     // Surcharge XMLHttpRequest
     // ============================================================================
 
+    // Propriétés posées sur l'instance pour masquer celles de XMLHttpRequest.prototype
+    const MOCKED_XHR_PROPERTIES = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseURL', 'getResponseHeader', 'getAllResponseHeaders'];
+
+    const defineXhrProperties = (xhr: XMLHttpRequest, values: Record<string, unknown>): void => {
+      Object.keys(values).forEach((name) => Object.defineProperty(xhr, name, { configurable: true, writable: true, value: values[name] }));
+    };
+
+    // Un XHR réutilisé après un bouchon doit retrouver ses vraies propriétés
+    const clearMockedXhr = (xhr: XMLHttpRequest): void => {
+      MOCKED_XHR_PROPERTIES.forEach((name) => delete (xhr as any)[name]);
+    };
+
+    const cancelPendingMock = (xhr: XMLHttpRequest): boolean => {
+      if (xhr['mockTimer'] === undefined) return false;
+      clearTimeout(xhr['mockTimer']);
+      xhr['mockTimer'] = undefined;
+      return true;
+    };
+
     (window as any).XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...args: any[]): void {
+      cancelPendingMock(this);
+      clearMockedXhr(this);
       this['originalURL'] = url.toString();
       this['xhrMethod'] = method;
+      this['xhrSync'] = args[0] === false;
       return originalOpen.apply(this, [method, url, ...args] as any);
+    };
+
+    // Annulation pendant le délai du bouchon : mêmes évènements que pour une vraie requête
+    (window as any).XMLHttpRequest.prototype.abort = function (this: XMLHttpRequest): void {
+      if (cancelPendingMock(this)) {
+        defineXhrProperties(this, { readyState: XMLHttpRequest.DONE, status: 0, statusText: '' });
+        this.dispatchEvent(new Event('readystatechange'));
+        this.dispatchEvent(new ProgressEvent('abort'));
+        this.dispatchEvent(new ProgressEvent('loadend'));
+        // Un handler a pu relancer une requête sur ce même XHR : ne pas l'interrompre
+        if (this['mockTimer'] !== undefined || !Object.prototype.hasOwnProperty.call(this, 'readyState')) return;
+        clearMockedXhr(this);
+      }
+      return originalAbort.call(this);
     };
 
     (window as any).XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null): void {
@@ -794,25 +831,31 @@
         warnIfDepthCollision(url, record);
         logVerbose('XHR bouchonné :', method, url, '→ clé :', record.key, '| statut :', status, '| délai :', record.delay || 0, 'ms');
         logVerbose('XHR réponse :', url, record.response);
-        const responseBody = BODYLESS_STATUS.has(status) ? '' : serializeMockBody(record);
-        // xhr.responseType doit être lu avant que les propriétés ne soient redéfinies
-        const mockedResponse = buildXhrResponseValue(this.responseType, record, responseBody);
-        Object.defineProperty(this, 'readyState', { writable: true, value: XMLHttpRequest.DONE });
-        Object.defineProperty(this, 'status', { writable: true, value: status });
-        Object.defineProperty(this, 'statusText', { writable: true, value: getStatusText(status) });
-        Object.defineProperty(this, 'responseText', { writable: true, value: responseBody });
-        Object.defineProperty(this, 'response', { writable: true, value: mockedResponse });
-        Object.defineProperty(this, 'responseURL', { writable: true, value: url });
 
-        const mockHeaders = buildMockHeaders(responseBody, record.headers, defaultMockContentType(record));
+        const setResponse = () => {
+          const responseBody = BODYLESS_STATUS.has(status) ? '' : serializeMockBody(record);
+          const mockHeaders = buildMockHeaders(responseBody, record.headers, defaultMockContentType(record));
+          defineXhrProperties(this, {
+            readyState: XMLHttpRequest.DONE,
+            status,
+            statusText: getStatusText(status),
+            responseText: responseBody,
+            response: buildXhrResponseValue(this.responseType, record, responseBody),
+            responseURL: resolveRelativeUrl(url),
+            getResponseHeader: (name: string) => mockHeaders[name.toLowerCase()] ?? null,
+            getAllResponseHeaders: () =>
+              Object.entries(mockHeaders)
+                .map(([key, value]) => `${key}: ${value}`)
+                .join('\r\n')
+          });
+        };
 
-        this.getResponseHeader = (name: string) => mockHeaders[name.toLowerCase()] ?? null;
-        this.getAllResponseHeaders = () =>
-          Object.entries(mockHeaders)
-            .map(([key, value]) => `${key}: ${value}`)
-            .join('\r\n');
-
-        setTimeout(() => {
+        // La réponse n'est posée qu'avec les évènements : Angular et RxJS n'appellent abort()
+        // que si readyState ne vaut pas encore DONE. Un XHR synchrone la lit dès le retour.
+        if (this['xhrSync']) setResponse();
+        this['mockTimer'] = setTimeout(() => {
+          this['mockTimer'] = undefined;
+          if (!this['xhrSync']) setResponse();
           this.dispatchEvent(new Event('readystatechange'));
           this.dispatchEvent(new Event('load'));
           this.dispatchEvent(new Event('loadend'));
@@ -828,6 +871,30 @@
     // Surcharge Fetch
     // ============================================================================
 
+    // Signal d'annulation d'un appel fetch (celui de l'init prime sur celui du Request)
+    const extractFetchSignal = (args: Parameters<typeof fetch>): AbortSignal | null | undefined => {
+      const init = args[1] as RequestInit | undefined;
+      if (init && init.signal !== undefined) return init.signal;
+      return args[0] instanceof Request ? args[0].signal : undefined;
+    };
+
+    // Délai d'un bouchon, interrompu par l'AbortController de l'application
+    const waitMockDelay = (ms: number | undefined, signal: AbortSignal | null | undefined): Promise<void> => {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (!ms) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal?.reason);
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    };
+
     (window as any).fetch = async (...args: Parameters<typeof fetch>): Promise<Response> => {
       const url = extractFetchUrl(args[0]);
       const method = extractFetchMethod(args);
@@ -839,9 +906,7 @@
         warnIfDepthCollision(url, record);
         logVerbose('Fetch bouchonné :', url, '→ clé :', record.key, '| statut :', normalizeHttpStatus(record.httpCode), '| délai :', record.delay || 0, 'ms');
         logVerbose('Fetch réponse :', url, record.response);
-        if (record.delay) {
-          await new Promise((resolve) => setTimeout(resolve, record.delay));
-        }
+        await waitMockDelay(record.delay, extractFetchSignal(args));
         return createMockedResponse(record);
       }
 
@@ -850,6 +915,10 @@
       try {
         return await originalFetch(...args);
       } catch (error) {
+        // Une annulation doit rester une annulation : l'application recevait une 404
+        if ((error as { name?: string } | null)?.name === 'AbortError' || extractFetchSignal(args)?.aborted) {
+          throw error;
+        }
         logVerbose('Fetch en erreur (CORS ?) :', url, error);
         return new Response(JSON.stringify({ error: 'Request failed (CORS)', url }), {
           status: 404,

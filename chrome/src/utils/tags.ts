@@ -22,43 +22,44 @@ function addHttpCall(url: string, response: any): void {
   httpCalls.set(url, response);
 }
 let lastExecutionTimer;
-let tagsUnloadListenerAdded = false;
-let tagsListenerAdded = false;
+let listenersAdded = false;
+/** Tags courants : lus par les listeners, posés une seule fois */
+let currentTags: Tag[] = [];
 
-export function initTagsHandler(tuelloHTTPTags) {
-  if (tuelloHTTPTags && tuelloHTTPTags.length > 0) {
-    window.postMessage(
-      {
-        type: 'RECORD_HTTP_CALL_FOR_TAGS',
-        value: true
-      },
-      window.location.origin
-    );
-    if (!tagsUnloadListenerAdded) {
-      window.addEventListener('beforeunload', (event) => {
-        httpCalls = new Map<string, any>();
-        for (const tag of tuelloHTTPTags) {
-          tag.jsonKeyValue = null;
-        }
-      });
-      tagsUnloadListenerAdded = true;
-    }
-
-    if (!tagsListenerAdded) {
-    }
-    // on ecoute les postMessage si on est en fenetre mère
-    if (!tagsListenerAdded) {
-      if (window.top === window) {
-        window.addEventListener('message', (event) => {
-          if (event?.data?.type === 'ADD_HTTP_CALL_FOR_TAGS') {
-            addHttpCall(event.data.url, event.data.response);
-            addTagsPanel(tuelloHTTPTags);
-          }
-        });
-        tagsUnloadListenerAdded = true;
-      }
-    }
+export function initTagsHandler(tuelloHTTPTags: Tag[]) {
+  currentTags = tuelloHTTPTags ?? [];
+  if (currentTags.length === 0) {
+    return;
   }
+  // '*' : la fenêtre s'adresse à elle-même, et postMessage lève sinon une erreur dans une
+  // frame d'origine opaque (sandbox, about:blank)
+  window.postMessage({ type: 'RECORD_HTTP_CALL_FOR_TAGS', value: true }, '*');
+
+  if (listenersAdded) {
+    return;
+  }
+  listenersAdded = true;
+  window.addEventListener('beforeunload', () => {
+    httpCalls = new Map<string, any>();
+    for (const tag of currentTags) {
+      tag.jsonKeyValue = null;
+    }
+  });
+  // on ecoute les postMessage si on est en fenetre mère
+  if (window.top === window) {
+    window.addEventListener('message', (event) => {
+      if (event?.data?.type === 'ADD_HTTP_CALL_FOR_TAGS' && currentTags.length > 0) {
+        addHttpCall(event.data.url, event.data.response);
+        addTagsPanel(currentTags);
+      }
+    });
+  }
+}
+
+/** 0 et false sont des valeurs à afficher, contrairement à une clé introuvable */
+function hasValue(tag: Tag): boolean {
+  const value: unknown = tag.jsonKeyValue;
+  return value !== undefined && value !== null && value !== '';
 }
 
 /**
@@ -142,13 +143,13 @@ export async function addTagsPanel(tags: Tag[]) {
   let display = false;
   for (const tag of tags) {
     // le jsonKeyValue n'a pas été déjà calculée sur cette url
-    if (!tag.jsonKeyValue) {
+    if (!hasValue(tag)) {
       tag.jsonKeyValue = await findTagInHttpCalls(tag);
       const tagLocation = new URL(document.location.href);
       tagLocation.search = '';
       tag.location = tagLocation.toString();
     }
-    if (tag.jsonKeyValue) {
+    if (hasValue(tag)) {
       display = true;
     }
   }
@@ -158,6 +159,8 @@ export async function addTagsPanel(tags: Tag[]) {
 }
 
 export function deleteTagsPanel() {
+  // Un affichage programmé ferait réapparaître le panneau
+  clearTimeout(lastExecutionTimer);
   const elements = document.querySelectorAll('#tuelloTags');
   elements.forEach((element) => {
     element.removeEventListener('click', toggleTagPosition);
@@ -188,7 +191,7 @@ async function displayTags(tags: Tag[]) {
     // DATAs
     let content;
     for (const tag of tags) {
-      if (tag.jsonKeyValue) {
+      if (hasValue(tag)) {
         content = document.createElement('div');
         content.textContent = `${tag.display}:  ${tag.jsonKeyValue}`;
         contentDiv.appendChild(content);

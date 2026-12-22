@@ -20,7 +20,7 @@ import { loadCompressedMultiple } from './utils/compression';
 import { IFRAME_OFFSET_PX, IFRAME_WIDTH_PX } from './utils/constants';
 
 let show = false;
-let clickedElement: string;
+let clickedElement = '';
 const prefix: string = '[ TUELLO ]';
 let mousedownListenerAdded = false;
 let dockedLeft = false;
@@ -70,9 +70,6 @@ function applyDockPosition(iframe: HTMLIFrameElement, isVisible: boolean) {
 }
 
 /**
- * Handler pour capturer l'élément cliqué (utilisé pour JSON Viewer)
- */
-/**
  * Aperçu d'un clic enregistré (bouton œil) : x,y sont des coordonnées de page, un scénario
  * rechargé peut donc viser un point hors de l'écran. On y fait défiler avant d'afficher le repère.
  */
@@ -84,8 +81,28 @@ function previewClick(action: IUserAction): void {
   displayEffect(action.x, action.y, 1500);
 }
 
+/**
+ * Handler pour capturer l'élément cliqué (utilisé pour JSON Viewer). textContent et non
+ * innerHTML : le JSON y serait encodé (&amp;) ou entrecoupé de balises de coloration.
+ */
 function handleMousedown(event: MouseEvent): void {
-  clickedElement = (event.target as HTMLElement)?.innerHTML || '';
+  clickedElement = (event.target as HTMLElement)?.textContent || '';
+}
+
+/** JSON cliqué ou sélectionné ; undefined si aucun des textes n'en est */
+function parseFirstJson(texts: string[]): any {
+  for (const text of texts) {
+    // Une page affiche souvent des espaces insécables, et coupe les longues chaînes
+    const normalized = text.replace(/\u00a0/g, ' ').trim();
+    for (const candidate of [normalized, normalized.replace(/[\r\n]+/g, '')]) {
+      try {
+        return JSON.parse(candidate);
+      } catch {
+        // Essai suivant
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -649,6 +666,7 @@ function activate() {
       // Tuello désactivé sur cette page : fermer la fenêtre de boot des
       // intercepteurs HTTP pour éviter d'accumuler les requêtes dans les queues.
       closeInterceptorsBootWindow();
+      stopBootMocks();
     }
   });
   loadPromise.catch((error) => {
@@ -656,7 +674,16 @@ function activate() {
     // enregistrer indéfiniment dans leurs files d'attente.
     console.warn('Tuello: lecture du storage impossible, intercepteurs HTTP désactivés', error);
     closeInterceptorsBootWindow();
+    stopBootMocks();
   });
+}
+
+/** Coupe les mocks activés depuis le cache localStorage : Tuello désactivé, ils restaient servis */
+function stopBootMocks() {
+  if (bootMockActivated && !playHttpMock) {
+    window.postMessage({ type: 'MOCK_HTTP_ACTIVATED', value: false }, '*');
+  }
+  bootMockActivated = false;
 }
 
 /**
@@ -687,6 +714,8 @@ function desactivate() {
     },
     '*'
   );
+  // Le panneau de tags réapparaissait sinon à l'appel HTTP suivant
+  window.postMessage({ type: 'RECORD_HTTP_CALL_FOR_TAGS', value: false }, '*');
   // Flusher le buffer avant de retirer le listener pour ne pas perdre
   // les records bufferisés par le debounce.
   flushPendingRecords();
@@ -712,24 +741,13 @@ trackContextMenuTarget();
 // gestion de l'activation et la désactivation du devtools et du record ui
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message === 'JSON_VIEWER') {
-    const selectedText = window.getSelection().toString();
-    let data;
-    if (clickedElement.length >= 50) {
-      data = clickedElement;
-    } else if (selectedText && selectedText.length >= 50) {
-      data = selectedText;
-    }
-    try {
-      const json = JSON.parse(data);
+    const selectedText = window.getSelection()?.toString() ?? '';
+    // Un texte court cliqué (« 12 », « true ») est du JSON valide sans être ce qu'on veut voir
+    const json = parseFirstJson([clickedElement.length >= 50 ? clickedElement : '', selectedText]);
+    if (json !== undefined) {
       jsonViewer.open(json);
-    } catch (e) {
-      try {
-        const json = JSON.parse(selectedText.replace(/\n/g, '').replaceAll(' ', ''));
-        jsonViewer.open(json);
-      } catch (e) {
-        // error
-        console.log('Tuello : La donnée n est pas du json', e);
-      }
+    } else {
+      console.log("Tuello : La donnée n'est pas du json");
     }
     sendResponse();
   }
@@ -982,11 +1000,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
       break;
     case 'MMA_RECORDS_CHANGE':
-      loadCompressedMultiple<{ httpMock?: boolean; deepMockLevel?: number; tuelloRecords?: unknown }>(['httpMock', 'deepMockLevel', 'tuelloRecords']).then((results) => {
+      loadCompressedMultiple<{ httpMock?: boolean; deepMockLevel?: number; tuelloRecords?: unknown; disabled?: boolean }>(['httpMock', 'deepMockLevel', 'tuelloRecords', 'disabled']).then((results) => {
         // Rafraîchir le cache de démarrage pour ne pas rejouer d'anciens mocks au
         // prochain chargement de la page
         cacheTuelloRecords(Array.isArray(results.tuelloRecords) ? results.tuelloRecords : [], results.deepMockLevel || 0);
-        if (results.httpMock && !playHttpMock) {
+        if (results.httpMock && !results.disabled && !playHttpMock) {
           window.postMessage(
             {
               type: 'MOCK_HTTP_ACTIVATED',
@@ -1002,17 +1020,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       break;
     case 'MMA_TAGS_CHANGE':
       chrome.storage.local.get(['tuelloHTTPTags'], (results: Record<string, any>) => {
-        if (results['tuelloHTTPTags']) {
-          // On initialise le gestionnaire des tags
-          initTagsHandler(results['tuelloHTTPTags']);
-          addTagsPanel(results['tuelloHTTPTags']).then(() => {
-            sendResponse();
-          });
-        }
-        if (!Array.isArray(results['tuelloHTTPTags']) || results['tuelloHTTPTags'].length === 0) {
+        const tags = Array.isArray(results['tuelloHTTPTags']) ? results['tuelloHTTPTags'] : [];
+        // On initialise le gestionnaire des tags
+        initTagsHandler(tags);
+        if (tags.length === 0) {
           // Tous les tags supprimés : l'intercepteur n'a plus rien à alimenter
           window.postMessage({ type: 'RECORD_HTTP_CALL_FOR_TAGS', value: false }, '*');
+          deleteTagsPanel();
+          sendResponse();
+          return;
         }
+        addTagsPanel(tags).then(() => sendResponse());
       });
       break;
     case 'TRACK_PLAY_STATE':

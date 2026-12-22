@@ -261,6 +261,8 @@ export class SettingsComponent implements OnInit {
           );
         });
       }
+      // Comme l'interrupteur du bandeau : la page continuait sinon de servir ses mocks
+      chrome.runtime.sendMessage({ action: 'DEACTIVATE' }, () => chrome.runtime.lastError);
       e.source.checked = false;
       this.desactivate = false;
     } else {
