@@ -20,93 +20,80 @@ export interface LightboxParams {
   autocCloseMs?: number;
 }
 
-let container;
-let resolveEx;
-let rejectEx;
-let bodyOverflow;
+/** Lightbox ouverte : `close` peut être rappelé sans effet */
+export interface LightboxHandle {
+  close: () => void;
+}
+
+/** Lightbox ouvertes en même temps : la page retrouve son défilement avec la dernière fermée */
+let openCount = 0;
+let bodyOverflow = '';
 
 /**
- * ouvre une lightbox en lui donnant en entrée l'image encodée
+ * Ouvre une lightbox. Chacune a son propre calque : partagé, il était vidé par la fermeture
+ * automatique d'un message (« Capture OK »), qui emportait le formulaire de commentaire.
  */
-export function open(params: LightboxParams) {
-  return new Promise((resolve, reject) => {
-    resolveEx = resolve;
-    rejectEx = reject;
-    container = initContainer();
-    bodyOverflow = document.body.style.overflow;
-
-    const divElt = document.createElement('div');
-    divElt.style.maxWidth = '90%';
-    divElt.style.maxHeight = '90%';
-    divElt.style.margin = 'auto';
-    divElt.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
-    divElt.style.textTransform = 'uppercase';
-    divElt.style.padding = '10px';
-    divElt.style.fontSize = '24px';
-    divElt.style.fontWeight = 'bolder';
-    divElt.style.letterSpacing = '0.4em';
-    divElt.style.fontFamily = 'system-ui';
-    divElt.style.color = 'white';
-    if (params.content instanceof HTMLElement) {
-      divElt.appendChild(params.content);
-    } else {
-      divElt.append(params.content);
-    }
-
-    container.appendChild(divElt);
-    if (options.hideScroll) {
-      document.body.style.overflow = 'hidden';
-    }
-
-    container.style.display = 'flex';
-
-    window.setTimeout(() => {
-      container.style.opacity = 1;
-      // positionne directement le focus dans le premier champ de saisie (ex : commentaire)
-      const firstField = divElt.querySelector('textarea, input, select') as HTMLElement;
-      if (firstField) {
-        firstField.focus();
-      }
-    }, 0);
-
-    if (params && params.autocCloseMs) {
-      window.setTimeout(() => {
-        container.style.display = 'none';
-        container.innerHTML = '';
-        document.body.style.overflow = bodyOverflow;
-        return resolve(null);
-      }, params.autocCloseMs);
-    }
+export function open(params: LightboxParams): LightboxHandle {
+  const overlay = document.createElement('div');
+  overlay.id = 'lightbox';
+  Object.assign(overlay.style, {
+    position: 'fixed',
+    top: '0px',
+    left: '0px',
+    width: '100%',
+    height: '100%',
+    display: 'flex',
+    opacity: '0',
+    cursor: 'pointer',
+    zIndex: String(options.zIndex),
+    backgroundColor: options.bgColor,
+    transition: `opacity ${options.fadeDurationMs}ms`
   });
-}
 
-export function close() {
-  const commentValue = document.forms['comment']['inputComment'].value;
-  container.style.display = 'none';
-  container.innerHTML = '';
-  document.body.style.overflow = bodyOverflow;
-  return resolveEx(commentValue);
-}
+  const divElt = document.createElement('div');
+  divElt.style.maxWidth = '90%';
+  divElt.style.maxHeight = '90%';
+  divElt.style.margin = 'auto';
+  divElt.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+  divElt.style.textTransform = 'uppercase';
+  divElt.style.padding = '10px';
+  divElt.style.fontSize = '24px';
+  divElt.style.fontWeight = 'bolder';
+  divElt.style.letterSpacing = '0.4em';
+  divElt.style.fontFamily = 'system-ui';
+  divElt.style.color = 'white';
+  divElt.append(params.content);
+  overlay.appendChild(divElt);
 
-let imgboxContainer;
-function initContainer() {
-  if (imgboxContainer) {
-    return imgboxContainer;
+  if (openCount === 0) {
+    bodyOverflow = document.body.style.overflow;
   }
+  openCount++;
+  if (options.hideScroll) {
+    document.body.style.overflow = 'hidden';
+  }
+  document.body.appendChild(overlay);
 
-  const o = document.createElement('div');
-  o.innerHTML =
-    '<div id="lightbox" style="top:0px;left:0px;opacity:0;width:100%;height:100%;display:none;position:fixed;' +
-    'cursor:pointer;z-index:' +
-    options.zIndex +
-    ';background-color:' +
-    options.bgColor +
-    ';transition:opacity ' +
-    options.fadeDurationMs +
-    'ms"/>';
+  window.setTimeout(() => {
+    overlay.style.opacity = '1';
+    // positionne directement le focus dans le premier champ de saisie (ex : commentaire)
+    divElt.querySelector<HTMLElement>('textarea, input, select')?.focus();
+  }, 0);
 
-  imgboxContainer = o.firstChild;
-  document.body.appendChild(imgboxContainer);
-
-  return imgboxContainer;
+  let closed = false;
+  const close = () => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    overlay.remove();
+    openCount--;
+    if (openCount === 0) {
+      document.body.style.overflow = bodyOverflow;
+    }
+  };
+  if (params.autocCloseMs) {
+    window.setTimeout(close, params.autocCloseMs);
+  }
+  return { close };
 }

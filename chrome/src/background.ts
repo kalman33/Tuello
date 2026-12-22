@@ -18,6 +18,7 @@ import {
   cleanupTabState,
   deleteRecord,
   flushPendingSave,
+  getTabWindow,
   initRecord,
   loadRecordFromStorage,
   prepareClickScreenshot,
@@ -34,10 +35,8 @@ import { appendHttpRecords, clearHttpRecords, isHttpRecordingActive } from './ba
 import { appendTrack, clearTracks, initTrackStore } from './background/trackStore';
 import { formatShortcut, resolvePlatform } from './utils/platform';
 import { buildResizeOnCurrentScreen } from './utils/windowPlacement';
-import Port = chrome.runtime.Port;
 
-let port;
-let player = null;
+let player: Player | null = null;
 
 // Enregistré au niveau racine pour survivre aux mises en veille du service worker
 initTrackStore();
@@ -98,6 +97,14 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
 // Libère l'état d'enregistrement d'un onglet fermé (sinon la Map grossit indéfiniment).
 // La sauvegarde est debouncée : on la force avant de perdre l'onglet.
 chrome.tabs.onRemoved.addListener((tabId) => {
+  // Onglet rejoué fermé : sans ça le rejeu passait pour « en cours » jusqu'au redémarrage
+  if (player !== null && player.chromeTabId === tabId) {
+    if (player.silent) {
+      player.finishSilently();
+    } else {
+      stopPlayer();
+    }
+  }
   flushPendingSave();
   cleanupTabState(tabId);
 });
@@ -238,7 +245,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
   const msgs = (await chrome.storage.local.get<Record<string, any>>(['messages'])).messages?.default;
   if (info.menuItemId === 'tuelloTestStart') {
-    const added = addTestStart(tab.id);
+    const added = await addTestStart(tab.id);
     const text = added ? msgs?.['mmn.spy-http.menu.test-start.done'] || 'Tuello : début du test marqué ici' : msgs?.['mmn.spy-http.menu.not-recording'] || 'Tuello : aucun enregistrement en cours';
     chrome.tabs.sendMessage(tab.id, { action: 'SHOW_TOAST', value: text }, { frameId: 0 }, () => chrome.runtime.lastError);
     return;
@@ -634,8 +641,9 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
         const isAppend = msg.reset === false;
         const recorderReady = isAppend ? loadRecordFromStorage(recorderTabId) : Promise.resolve(initRecord(recorderTabId));
 
-        recorderReady.then(() => {
-          chrome.windows.getCurrent((windowInfos) => {
+        recorderReady
+          .then(() => (recorderTabId !== undefined ? getTabWindow(recorderTabId) : chrome.windows.getCurrent()))
+          .then((windowInfos) => {
             let data = {
               width: windowInfos.width,
               height: windowInfos.height,
@@ -673,8 +681,8 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
                 });
               });
             });
-          });
-        });
+          })
+          .catch((error) => console.warn("Tuello: démarrage de l'enregistrement incomplet", error));
       }
       // on envoie un message au content scrip
       if (sender && sender.tab && sender.tab.id >= 0) {
@@ -686,11 +694,6 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
           },
           () => {}
         );
-      } else {
-        port.postMessage({
-          action: 'START_UI_RECORDER',
-          value: msg.value
-        });
       }
       break;
     case 'VIEW_IMAGE':
@@ -707,11 +710,6 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
           },
           () => {}
         );
-      } else {
-        port.postMessage({
-          action: 'VIEW_IMAGE',
-          value: msg.value
-        });
       }
       break;
 
@@ -726,11 +724,6 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
           },
           () => {}
         );
-      } else {
-        port.postMessage({
-          action: 'MOUSE_COORDINATES',
-          value: msg.value
-        });
       }
 
       break;
@@ -959,15 +952,6 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
           },
           () => {}
         );
-      } else {
-        port.postMessage(
-          {
-            action: 'MOCK_HTTP_USER_ACTION',
-            value: msg.value,
-            data: msg.data
-          },
-          () => {}
-        );
       }
       break;
     case 'ACTIVATE':
@@ -1029,14 +1013,13 @@ function handleMessage(msg, sender: chrome.runtime.MessageSender, senderResponse
       senderResponse();
       break;
     case 'RECORD_MENU_TEST_START':
-      senderResponse(addTestStart(sender.tab?.id));
+      addTestStart(sender.tab?.id).then(senderResponse);
       break;
     case 'SCREENSHOT_ACTION':
       addScreenShot(sender.tab.id, msg.value, msg.annotations).then((added) => senderResponse(added));
       break;
     case 'COMMENT_ACTION':
-      addComment(msg.value, sender.tab?.id);
-      senderResponse();
+      addComment(msg.value, sender.tab?.id).then(() => senderResponse());
       break;
     case 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION':
       setPause(msg.value, sender.tab?.id);

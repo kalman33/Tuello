@@ -3,7 +3,7 @@ import { ActionType } from '../../../src/app/spy-http/models/ActionType';
 import { ComparisonResult } from '../models/ComparisonResult';
 import { IFrame } from '../models/IFrame';
 import { interpolate, loadMessages } from './mosaicMenu';
-import { captureVisibleTabWithRetry, getFrameIdFromSrc } from './uiRecorderHandler';
+import { captureVisibleTabWithRetry, getFrameIdFromSrc, getTabWindow } from './uiRecorderHandler';
 import { UserAction } from '../models/UserAction';
 import { decodeImage, encodePng } from '../utils/imageCodec';
 import { comparePngImages } from '../utils/imageCompare';
@@ -39,6 +39,12 @@ const TARGET_GRACE_MS = 5000;
 
 /** Rejeu accéléré : intervalle entre deux recherches de l'iframe d'une action (en cours de chargement) */
 const FRAME_POLL_MS = 100;
+
+/**
+ * Chrome met le service worker en veille après 30 s sans appel d'API, et un simple setTimeout
+ * n'en est pas un : un délai enregistré plus long (ou une pause) faisait disparaître le rejeu.
+ */
+const KEEP_ALIVE_INTERVAL_MS = 20000;
 
 /** Issue de l'envoi d'une action à la page (voir deliverUserAction) */
 type DeliveryStatus = 'played' | 'failed' | 'unreachable';
@@ -260,6 +266,7 @@ export class Player {
   private interruptedByNavigation = false;
   /** Début du rejeu, pour la durée affichée par le panneau à la fin */
   private startedAt = Date.now();
+  private keepAliveId: ReturnType<typeof setInterval> | null = setInterval(() => chrome.runtime.getPlatformInfo(), KEEP_ALIVE_INTERVAL_MS);
   /** Rejeu sans retour visuel de Tuello (scénario lancé depuis la mosaïque) */
   readonly silent: boolean;
 
@@ -309,9 +316,17 @@ export class Player {
       this.sendToContent({ action: 'HIDE_REPLAY_LOADER' });
     }
     this.isDestroyed = true;
+    this.stopKeepAlive();
     if (this.timeoutId) {
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
+    }
+  }
+
+  private stopKeepAlive(): void {
+    if (this.keepAliveId) {
+      clearInterval(this.keepAliveId);
+      this.keepAliveId = null;
     }
   }
 
@@ -364,9 +379,8 @@ export class Player {
     if (this.count > 0) {
       this.logFastReplay(`${this.describeAction(this.count)} : délai enregistré conservé (${currentAction.delay} ms), reprise après une navigation ou une pause`);
     }
-    if (currentAction.delay !== undefined && currentAction.delay !== null) {
-      this.timeoutId = setTimeout(() => this.treatAction(), currentAction.delay);
-    }
+    // Action sans délai (fichier importé) : jouée tout de suite, le rejeu restait sinon bloqué
+    this.timeoutId = setTimeout(() => this.treatAction(), currentAction.delay ?? 0);
   }
 
   async treatAction(): Promise<void> {
@@ -476,6 +490,7 @@ export class Player {
   }
 
   private sendResults(): void {
+    this.stopKeepAlive();
     // Log des actions échouées pour debug
     const failedActions = this.actionResults.filter((r) => !r.success);
     if (failedActions.length > 0) {
@@ -814,30 +829,13 @@ export class Player {
           return;
         }
 
-        chrome.windows.getCurrent((window) => {
-          if (chrome.runtime.lastError || !window?.id) {
-            clearTimeout(timeoutId);
-            console.warn('Erreur récupération fenêtre:', chrome.runtime.lastError?.message);
+        this.resizeWindow(userAction)
+          .then(() => resolve('played'))
+          .catch((error) => {
+            console.warn('Erreur redimensionnement:', error);
             resolve('failed');
-            return;
-          }
-
-          // Seule la taille enregistrée est reprise : top/left viennent du bureau de
-          // la machine d'origine et enverraient la fenêtre sur un autre écran.
-          const width = userAction.htmlCoordinates.width ?? window.width;
-          const height = userAction.htmlCoordinates.height ?? window.height;
-          buildResizeOnCurrentScreen(window, width, height).then((updateInfo) => {
-            chrome.windows.update(window.id!, updateInfo, () => {
-              clearTimeout(timeoutId);
-              if (chrome.runtime.lastError) {
-                console.warn('Erreur redimensionnement:', chrome.runtime.lastError.message);
-                resolve('failed');
-              } else {
-                resolve('played');
-              }
-            });
-          });
-        });
+          })
+          .then(() => clearTimeout(timeoutId));
       } else {
         // Vérifier que l'onglet existe encore
         chrome.tabs.get(this.chromeTabId, (tab) => {
@@ -874,6 +872,17 @@ export class Player {
   }
 
   /**
+   * Seule la taille enregistrée est reprise : top/left viennent du bureau de la machine
+   * d'origine et enverraient la fenêtre sur un autre écran.
+   */
+  private async resizeWindow(userAction: UserAction): Promise<void> {
+    const window = await getTabWindow(this.chromeTabId);
+    const width = userAction.htmlCoordinates.width ?? window.width;
+    const height = userAction.htmlCoordinates.height ?? window.height;
+    await chrome.windows.update(window.id, await buildResizeOnCurrentScreen(window, width, height));
+  }
+
+  /**
    * Capture l'onglet pour une étape SCREENSHOT. La comparaison avec la référence attend la
    * fin du rejeu (compareCaptures) : elle bloquait sinon le scénario plusieurs secondes.
    */
@@ -888,7 +897,7 @@ export class Player {
 
     // Avec rattrapage : Chrome limite la fréquence des captures, et deux étapes peuvent
     // désormais se suivre de près
-    const image = await captureVisibleTabWithRetry();
+    const image = await captureVisibleTabWithRetry(this.chromeTabId);
     if (!image) {
       return false;
     }

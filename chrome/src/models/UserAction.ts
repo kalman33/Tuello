@@ -97,7 +97,8 @@ export class UserAction implements IUserAction {
           const rect = (e.target as any).getBoundingClientRect();
           this.x = Math.ceil(rect.left + window.scrollX);
           this.y = Math.ceil(rect.top + window.scrollY);
-          this.value = (e.target as any).value;
+          // Éditeur riche (contenteditable) : pas de propriété value
+          this.value = (e.target as any).value ?? (e.target as HTMLElement).innerText;
           // Les coordonnées seules ne suffisent pas : cf. buildSelector.
           this.selector = buildSelector(e.target as Element);
           this.target = describeTarget(e.target as Element);

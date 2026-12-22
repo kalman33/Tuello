@@ -2,7 +2,7 @@ import { IUserAction } from '../../../src/app/spy-http/models/UserAction';
 import { searchImg } from './imageRecorder';
 import { findBySelector } from './cssSelector';
 import { findClickableAncestor, findElementByLabel } from './labelSelector';
-import { displayEffect, getOffset, getParentByTagName, logData } from './utils';
+import { displayEffect, getOffset, logData } from './utils';
 import { playAssertion } from './playwrightCapture';
 import { findByDescriptor, matchesTarget } from './targetDescriptor';
 
@@ -348,11 +348,22 @@ function input(action: IUserAction): boolean {
     return false;
   }
 
+  // Chrome interdit de choisir un fichier à la place de l'utilisateur
+  if (el instanceof HTMLInputElement && el.type === 'file') {
+    console.warn('Tuello: un champ fichier ne peut pas être rejoué', { selector: action.selector });
+    return false;
+  }
+
   // Certaines pages n'écoutent la saisie qu'une fois le champ focalisé.
   (el as HTMLElement).focus?.();
 
   if (el.isContentEditable) {
-    el.textContent = action.value;
+    // Anciens enregistrements : la saisie n'y figure pas, ne pas vider l'éditeur pour autant
+    if (action.value === undefined || action.value === null) {
+      console.warn('Tuello: saisie absente de cet enregistrement', { selector: action.selector });
+      return false;
+    }
+    el.innerText = action.value;
   } else {
     setNativeValue(el, action.value);
   }
@@ -363,16 +374,47 @@ function input(action: IUserAction): boolean {
   return true;
 }
 
+/** Champs dont la présence de plusieurs exemplaires empêche l'envoi par Entrée sans bouton (spec HTML) */
+const IMPLICIT_SUBMISSION_BLOCKERS = ['text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week', 'time', 'datetime-local', 'number'];
+
+/** @returns false si la page a traité la touche elle-même (preventDefault) */
+function dispatchEnter(el: Element, type: string): boolean {
+  // keyCode et charCode : encore lus par beaucoup d'applications
+  const init = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, charCode: type === 'keypress' ? 13 : 0, bubbles: true, cancelable: true, composed: true };
+  return el.dispatchEvent(new KeyboardEvent(type, init));
+}
+
+/**
+ * Entrée dans un champ : les évènements clavier, puis l'envoi du formulaire comme le fait le
+ * navigateur (un évènement synthétique ne le déclenche pas). Auparavant, tous les boutons
+ * d'envoi du formulaire étaient cliqués, et tous ceux de la page pour un champ sans formulaire.
+ */
 function enterKeypress(action: IUserAction) {
   const el = findEnterKeyTarget(action, true) ?? getElementAtAbsolutePosition(action.x, action.y);
   if (!el) return;
 
-  const form = getParentByTagName(el as HTMLElement, 'form');
-  if (form) {
-    const inputs = form.querySelectorAll('input[type="submit"], button[type="submit"]');
-    for (const input of inputs) {
-      (input as HTMLElement).click();
-    }
+  // Lu avant : la page peut retirer le champ en réagissant à la touche
+  const form = (el as HTMLInputElement).form ?? el.closest('form');
+  (el as HTMLElement).focus?.();
+  const accepted = dispatchEnter(el, 'keydown') && dispatchEnter(el, 'keypress');
+  if (accepted && form?.isConnected) {
+    submitImplicitly(form);
+  }
+  dispatchEnter(el, 'keyup');
+}
+
+function submitImplicitly(form: HTMLFormElement): void {
+  // form.elements exclut les boutons image
+  const candidates = [...Array.from(form.elements), ...Array.from(form.querySelectorAll('input[type="image"]'))] as (HTMLInputElement | HTMLButtonElement)[];
+  const isSubmit = (element: Element & { type?: string }) => ['submit', 'image'].includes(element.type ?? '');
+  const defaultButton = candidates.filter(isSubmit).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
+  if (defaultButton) {
+    // Bouton désactivé : le navigateur n'envoie pas le formulaire (click() est alors sans effet)
+    defaultButton.click();
+    return;
+  }
+  if (candidates.filter((element) => element instanceof HTMLInputElement && IMPLICIT_SUBMISSION_BLOCKERS.includes(element.type)).length <= 1) {
+    form.requestSubmit();
   }
 }
 

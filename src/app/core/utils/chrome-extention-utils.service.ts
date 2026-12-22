@@ -49,10 +49,12 @@ export class ChromeExtentionUtilsService {
     );
     return new Promise((resolve, reject) => {
       const listener = (message: any, sender: chrome.runtime.MessageSender, sendResponse: (response?: any) => void) => {
-        if (message.action === 'HIDE_OK') {
-          chrome.runtime.onMessage.removeListener(listener);
-          resolve('success');
+        // Ne répondre qu'à son message : répondre aux autres ferme le canal avant leur destinataire
+        if (message.action !== 'HIDE_OK') {
+          return;
         }
+        chrome.runtime.onMessage.removeListener(listener);
+        resolve('success');
         sendResponse();
       };
       chrome.runtime.onMessage.addListener(listener);

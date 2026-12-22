@@ -165,21 +165,22 @@ function httpRecordUI(activation: boolean) {
       // combine les deux sources plutôt que de laisser la dernière écraser l'autre.
       source: 'spy'
     },
-    window.location.origin
+    // '*' : même raison que ci-dessus, l'enregistrement s'arrêtait net dans une frame sandboxée
+    '*'
   );
   window.postMessage(
     {
       type: 'RECORD_CONSOLE_LOG_ACTIVATED',
       value: activation
     },
-    window.location.origin
+    '*'
   );
   window.postMessage(
     {
       type: 'AUTO_SCREENSHOT_ON_HTTP_ACTIVATED',
       value: activation
     },
-    window.location.origin
+    '*'
   );
   if (activation) {
     window.addEventListener('message', recordHttpUserActionListener);
@@ -425,7 +426,14 @@ function annotateScreenshot() {
   });
 }
 
+/** Formulaire de commentaire ouvert (ou en cours d'ouverture) : le raccourci n'en ouvre pas un second */
+let commentFormOpen = false;
+
 function openCommentForm() {
+  if (commentFormOpen) {
+    return;
+  }
+  commentFormOpen = true;
   chrome.runtime.sendMessage(
     {
       action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION',
@@ -439,14 +447,13 @@ function openCommentForm() {
 
     if (results.messages) {
       const msgs = results.messages.default;
-      placeholder = msgs['mmn.record.placeholder'];
-      submitButton = msgs['mmn.record.button.submit'];
+      placeholder = msgs?.['mmn.record.placeholder'] || placeholder;
+      submitButton = msgs?.['mmn.record.button.submit'] || submitButton;
     }
     addcss(chrome.runtime.getURL('comment.css'));
     const formElt = document.createElement('form');
     formElt.id = 'comment';
     formElt.name = 'comment';
-    formElt.onsubmit = lightbox.close;
 
     const formInputFieldset = document.createElement('fieldset');
     const formTextarea = document.createElement('textarea');
@@ -463,23 +470,33 @@ function openCommentForm() {
     formButtonFieldset.appendChild(formButton);
     formElt.appendChild(formButtonFieldset);
 
-    lightbox.open({ content: formElt }).then((comment) => {
-      chrome.runtime.sendMessage(
-        {
-          action: 'COMMENT_ACTION',
-          value: comment
-        },
-        () => {
-          chrome.runtime.sendMessage(
-            {
-              action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION',
-              value: false
-            },
-            () => {}
-          );
-        }
-      );
-    });
+    const box = lightbox.open({ content: formElt });
+    const finish = (comment?: string) => {
+      window.removeEventListener('keydown', onKeydown, true);
+      box.close();
+      commentFormOpen = false;
+      const resume = () => chrome.runtime.sendMessage({ action: 'PAUSE_OTHER_ACTIONS_FOR_COMMENT_ACTION', value: false }, () => chrome.runtime.lastError);
+      if (comment) {
+        chrome.runtime.sendMessage({ action: 'COMMENT_ACTION', value: comment }, () => {
+          void chrome.runtime.lastError;
+          resume();
+        });
+      } else {
+        resume();
+      }
+    };
+    // Échap annule : sans sortie possible, l'enregistrement restait en pause
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        swallow(event);
+        finish();
+      }
+    };
+    window.addEventListener('keydown', onKeydown, true);
+    formElt.onsubmit = (event) => {
+      event.preventDefault();
+      finish(formTextarea.value.trim());
+    };
   });
 }
 
@@ -787,8 +804,7 @@ function armedPointerGuard(e: MouseEvent) {
 }
 
 function mousedownListener(e) {
-  // Maj+clic est enregistré par libellé (labelListener) : sans ce garde, un submit
-  // était en plus enregistré par coordonnées.
+  // Maj+clic est enregistré par libellé (labelListener) : pas de capture à préparer
   if (e.shiftKey && !e.altKey) {
     return;
   }
@@ -812,24 +828,6 @@ function mousedownListener(e) {
       () => {}
     );
   });
-
-  // on surveille qu'il ne s'agise pas d'un click sur un bouton submit car l'event click n'est pas remonté dans ce cas
-  if (e.target.tagName && e.target.tagName.toLowerCase() === 'input' && e.target.type && e.target.type.toLowerCase() === 'submit') {
-    const useraction = new UserAction(null);
-    useraction.type = 'click';
-    useraction.x = e.pageX;
-    useraction.y = e.pageY;
-    useraction.hrefLocation = window.location.href;
-    useraction.target = describeTarget(e.target as Element);
-    useraction.frame = frame;
-    chrome.runtime.sendMessage(
-      {
-        action: 'RECORD_USER_ACTION',
-        value: useraction
-      },
-      () => {}
-    );
-  }
 }
 
 function resizeListener() {

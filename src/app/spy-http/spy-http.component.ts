@@ -543,18 +543,28 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
 
   public onChange(fileList: any): void {
     const file = fileList.target.files[0];
+    if (!file) {
+      return;
+    }
+    const showResult = (result: 'success' | 'error') => this.snackBar.open(this.translate.instant('mmn.spy-http.import.message'), this.translate.instant(`mmn.spy-http.import.${result}.action`), { duration: 2000 });
     const fileReader: FileReader = new FileReader();
-    fileReader.onloadend = (x) => {
-      this.jsonContent = fileReader.result as string;
-      this.snackBar.open(this.translate.instant('mmn.spy-http.import.message'), this.translate.instant('mmn.spy-http.import.success.action'), { duration: 2000 });
-      this.recorderHistoryService.importJson(this.jsonContent);
+    fileReader.onload = () => {
+      const content = fileReader.result as string;
+      try {
+        // Lève une erreur si le fichier n'est pas un enregistrement : l'actuel est alors conservé
+        this.recorderHistoryService.importJson(content);
+      } catch (error) {
+        console.warn("Tuello: fichier d'enregistrement illisible", error);
+        showResult('error');
+        return;
+      }
+      this.jsonContent = content;
       this.actions = this.recorderHistoryService.record.actions;
       this.tabGrp.selectedIndex = 0;
+      this.changeDetectorRef.detectChanges();
+      showResult('success');
     };
-    fileReader.onerror = (event) => {
-      this.snackBar.open(this.translate.instant('mmn.spy-http.import.message'), this.translate.instant('mmn.spy-http.import.error.action'), { duration: 2000 });
-      fileReader.abort();
-    };
+    fileReader.onerror = () => showResult('error');
     fileReader.readAsText(file);
   }
 

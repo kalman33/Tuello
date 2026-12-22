@@ -223,28 +223,6 @@ export function getHTMLElement(tagName: string, x: number, y: number): HTMLEleme
   return elt ? (elt as HTMLElement) : undefined;
 }
 
-/**
- * Get parent node for given tagname
- * @param  {Object} node    DOM node
- * @param  {String} tagname HTML tagName
- * @return {Object}         Parent node
- */
-export function getParentByTagName(node: HTMLElement, tagname: string) {
-  var parent;
-  if (node === null || tagname === '') return;
-  parent = node.parentNode;
-  tagname = tagname.toUpperCase();
-
-  while (parent?.tagName !== 'HTML') {
-    if (parent?.tagName.toLowerCase() === tagname.toLowerCase()) {
-      return parent;
-    }
-    parent = parent.parentNode;
-  }
-
-  return parent;
-}
-
 /**Permet de savoir si un élément est visible ou pas
  * e provient de getXPath
  */

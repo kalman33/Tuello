@@ -41,6 +41,9 @@ export class RecorderHistoryService {
 
   public importJson(json: string) {
     const data = JSON.parse(json);
+    if (!Array.isArray(data?.actions)) {
+      throw new Error("Le fichier ne contient pas de liste d'actions");
+    }
     this.record = new Record(data.windowSize);
     this.record.actions = data.actions;
     this.record.httpRecords = data.httpRecords;

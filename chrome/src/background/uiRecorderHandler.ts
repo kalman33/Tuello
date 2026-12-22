@@ -26,6 +26,10 @@ interface RecordingState {
   lastAction: Action | null;
   last: number;
   record: Record | null;
+  /** Le record a été relu du storage, ou volontairement remis à zéro : `null` veut alors dire « vide » */
+  hydrated?: boolean;
+  /** Relecture en cours, partagée par les ajouts qui arrivent en même temps */
+  loading?: Promise<void> | null;
   pause: boolean;
   /** Flag pour éviter de spammer les avertissements (par onglet, comme le reste de l'état) */
   maxActionsWarningShown: boolean;
@@ -75,9 +79,40 @@ export function cleanupTabState(tabId: number): void {
   recordingStates.delete(tabId);
 }
 
+/**
+ * Record de l'onglet, prêt à recevoir un ajout. Le service worker est mis en veille après une
+ * trentaine de secondes sans activité et perd son état : créer alors un record vide écrasait,
+ * à la sauvegarde suivante, tout ce qui avait été enregistré avant. On repart du storage.
+ */
+async function ensureRecord(state: RecordingState, tabId?: number): Promise<Record> {
+  await rehydrate(state, tabId);
+  if (!state.record) {
+    state.record = new Record();
+    state.record.actions = [];
+    state.lastAction = null;
+  }
+  return state.record;
+}
+
+async function rehydrate(state: RecordingState, tabId?: number): Promise<void> {
+  if (!state.record && !state.hydrated) {
+    state.loading ??= loadRecordFromStorage(tabId).then(() => {
+      state.loading = null;
+    });
+    await state.loading;
+  }
+}
+
+/** Fenêtre de l'onglet : la fenêtre « courante » du service worker peut en désigner une autre */
+export async function getTabWindow(tabId: number): Promise<chrome.windows.Window> {
+  const tab = await chrome.tabs.get(tabId);
+  return chrome.windows.get(tab.windowId);
+}
+
 export function initRecord(tabId?: number): void {
   const state = getState(tabId);
   state.record = null;
+  state.hydrated = true;
   state.lastAction = null;
   state.last = Date.now();
   state.maxActionsWarningShown = false; // Reset le flag d'avertissement
@@ -147,8 +182,9 @@ export function addAssertion(userAction: IUserAction, tabId: number, frameId: nu
  * Repère « Début du test » : un seul par enregistrement, le nouveau remplace l'ancien.
  * Les actions qui le précèdent forment la mise en place du test Playwright exporté.
  */
-export function addTestStart(tabId?: number): boolean {
+export async function addTestStart(tabId?: number): Promise<boolean> {
   const state = getState(tabId);
+  await rehydrate(state, tabId);
   if (!state.record || !canAddAction(state)) {
     return false;
   }
@@ -181,11 +217,7 @@ export function setInitialState(initialState: InitialState, tabId?: number): voi
  */
 async function addTargetedAction(userAction: IUserAction, tabId: number, frameId: number, actionType: ActionType): Promise<void> {
   const state = getState(tabId);
-
-  if (!state.record) {
-    state.record = new Record();
-    state.record.actions = [];
-  }
+  await ensureRecord(state, tabId);
 
   // Vérifier la limite d'actions
   if (!canAddAction(state)) {
@@ -298,11 +330,17 @@ const HIDE_RESPONSE_TIMEOUT_MS = 1000;
  * rattrapage après un court délai plutôt que d'abandonner immédiatement. */
 const CAPTURE_RETRY_DELAY_MS = 400;
 
-export function captureVisibleTabWithRetry(attempt = 1): Promise<string | undefined> {
+export async function captureVisibleTabWithRetry(tabId: number, attempt = 1): Promise<string | undefined> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  // Chrome capture l'onglet affiché de la fenêtre : si ce n'est pas le nôtre, l'image serait
+  // celle d'un autre site.
+  if (!tab?.active) {
+    return undefined;
+  }
   return new Promise((resolve) => {
-    chrome.tabs.captureVisibleTab(chrome.windows.WINDOW_ID_CURRENT, { format: 'png' }, (imgData) => {
+    chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }, (imgData) => {
       if ((chrome.runtime.lastError || !imgData) && attempt === 1) {
-        setTimeout(() => resolve(captureVisibleTabWithRetry(2)), CAPTURE_RETRY_DELAY_MS);
+        setTimeout(() => resolve(captureVisibleTabWithRetry(tabId, 2)), CAPTURE_RETRY_DELAY_MS);
         return;
       }
       if (chrome.runtime.lastError || !imgData) {
@@ -322,7 +360,7 @@ function captureTabThumbnail(tabId: number): Promise<TabCapture> {
     const proceedToCapture = (geometry?: Partial<TabCapture>) => {
       if (settled) return;
       settled = true;
-      captureVisibleTabWithRetry().then(async (rawImgData) => {
+      captureVisibleTabWithRetry(tabId).then(async (rawImgData) => {
         chrome.tabs.sendMessage(tabId, { action: 'SHOW' }, { frameId: 0 }, () => {});
         if (!rawImgData) {
           resolve({});
@@ -348,11 +386,7 @@ function captureTabThumbnail(tabId: number): Promise<TabCapture> {
  */
 export async function addNavigate(userAction: IUserAction, tabId: number, frameId: number, append = false): Promise<void> {
   const state = getState(tabId);
-
-  if (!state.record) {
-    state.record = new Record();
-    state.record.actions = [];
-  }
+  await ensureRecord(state, tabId);
 
   // Vérifier la limite d'actions
   if (!canAddAction(state)) {
@@ -371,21 +405,9 @@ export async function addNavigate(userAction: IUserAction, tabId: number, frameI
   const now = Date.now();
   const delay = isNaN(now - state.last) ? 0 : now - state.last;
 
-  try {
-    const iframe = await getSrcFromFrameId(tabId, frameId);
-    userAction.frame = iframe;
-  } catch {
-    // Frame non trouvée, on continue avec un frame par défaut
-    userAction.frame = { src: '', frameId: 0 };
-  }
-
-  let thumbnail: string | undefined;
-  if (now - (state.lastCaptureAt ?? 0) >= CAPTURE_MIN_INTERVAL_MS) {
-    thumbnail = (await captureTabThumbnail(tabId)).imgData;
-    state.lastCaptureAt = now;
-  }
-
-  const action = new Action(delay, ActionType.NAVIGATE, userAction, thumbnail);
+  // Ajoutée tout de suite, complétée ensuite : la miniature prend jusqu'à plus d'une seconde,
+  // et un clic fait entre-temps se retrouvait avant la navigation dans le scénario.
+  const action = new Action(delay, ActionType.NAVIGATE, userAction);
   action.timestamp = now;
   if (append || state.record.actions.length === 0) {
     state.record.actions.push(action);
@@ -400,6 +422,24 @@ export async function addNavigate(userAction: IUserAction, tabId: number, frameI
   state.last = now;
   state.record.last = state.last;
   saveUiRecordToLocalStorage(state.record);
+
+  try {
+    userAction.frame = await getSrcFromFrameId(tabId, frameId);
+  } catch {
+    // Frame non trouvée, on continue avec un frame par défaut
+    userAction.frame = { src: '', frameId: 0 };
+  }
+  if (now - (state.lastCaptureAt ?? 0) >= CAPTURE_MIN_INTERVAL_MS) {
+    state.lastCaptureAt = now;
+    const thumbnail = (await captureTabThumbnail(tabId)).imgData;
+    if (thumbnail) {
+      action.data = thumbnail;
+    }
+  }
+  // Record supprimé ou remplacé pendant la capture : ne pas le faire réapparaître
+  if (state.record?.actions?.includes(action)) {
+    saveUiRecordToLocalStorage(state.record);
+  }
 }
 
 /** Durée de vie max d'une capture "avant" en attente (voir `prepareClickScreenshot`) avant
@@ -472,7 +512,9 @@ async function attachPendingBeforeCapture(action: Action, state: RecordingState)
       viewportHeight: capture.viewportHeight
     };
   }
-  saveUiRecordToLocalStorage(state.record!);
+  if (state.record?.actions?.includes(action)) {
+    saveUiRecordToLocalStorage(state.record);
+  }
 }
 
 export async function addUserAction(userAction: IUserAction, tabId: number, frameId: number): Promise<void> {
@@ -482,11 +524,7 @@ export async function addUserAction(userAction: IUserAction, tabId: number, fram
     return;
   }
 
-  if (!state.record) {
-    state.record = new Record();
-    state.record.actions = [];
-    state.lastAction = null;
-  }
+  await ensureRecord(state, tabId);
 
   // Vérifier la limite d'actions
   if (!canAddAction(state)) {
@@ -544,25 +582,23 @@ export async function addUserAction(userAction: IUserAction, tabId: number, fram
       }
       break;
     case 'resize':
-      // Utiliser une promesse pour gérer le callback de chrome.windows.getCurrent
-      await new Promise<void>((resolve) => {
-        chrome.windows.getCurrent((windowInfos) => {
-          const htmlCoordinates = {
-            width: windowInfos.width,
-            height: windowInfos.height,
-            top: windowInfos.top,
-            left: windowInfos.left
-          };
-          if (state.lastAction && state.lastAction.userAction && state.lastAction.userAction.type === userAction.type && state.lastAction.userAction.frame?.frameId === compareFrameId) {
-            state.lastAction.userAction.htmlCoordinates = htmlCoordinates;
-          } else {
-            action.userAction.htmlCoordinates = htmlCoordinates;
-            state.record!.actions.push(action);
-            state.lastAction = action;
-          }
-          resolve();
-        });
-      });
+      const windowInfos = await getTabWindow(tabId).catch(() => null);
+      if (!windowInfos || !state.record) {
+        return;
+      }
+      const htmlCoordinates = {
+        width: windowInfos.width,
+        height: windowInfos.height,
+        top: windowInfos.top,
+        left: windowInfos.left
+      };
+      if (state.lastAction && state.lastAction.userAction && state.lastAction.userAction.type === userAction.type && state.lastAction.userAction.frame?.frameId === compareFrameId) {
+        state.lastAction.userAction.htmlCoordinates = htmlCoordinates;
+      } else {
+        action.userAction.htmlCoordinates = htmlCoordinates;
+        state.record.actions.push(action);
+        state.lastAction = action;
+      }
       break;
     default:
       state.record.actions.push(action);
@@ -581,78 +617,46 @@ export async function addUserAction(userAction: IUserAction, tabId: number, fram
 }
 
 /** @param annotations tracés de l'utilisateur, gardés à côté de l'image : elle reste la référence des rejeux */
-export function addScreenShot(tabId: number, isPopupVisible: boolean, annotations?: ScreenshotAnnotation[]): Promise<boolean> {
+export async function addScreenShot(tabId: number, isPopupVisible: boolean, annotations?: ScreenshotAnnotation[]): Promise<boolean> {
   const state = getState(tabId);
+  await ensureRecord(state, tabId);
 
-  return new Promise((resolve) => {
-    if (!state.record) {
-      state.record = new Record();
-      state.record.actions = [];
-      state.lastAction = null;
-    }
+  // Vérifier la limite d'actions
+  if (!canAddAction(state)) {
+    return false;
+  }
 
-    // Vérifier la limite d'actions
-    if (!canAddAction(state)) {
-      resolve(false);
-      return;
-    }
+  if (isPopupVisible) {
+    chrome.tabs.sendMessage(tabId, { action: 'HIDE' }, { frameId: 0 }, () => chrome.runtime.lastError);
+  }
+  const imgData = await captureVisibleTabWithRetry(tabId);
+  if (isPopupVisible) {
+    // Y compris si la capture a échoué : le panneau restait sinon masqué
+    chrome.tabs.sendMessage(tabId, { action: 'SHOW' }, { frameId: 0 }, () => chrome.runtime.lastError);
+  }
+  if (!imgData || !state.record) {
+    return false;
+  }
 
-    if (isPopupVisible) {
-      chrome.tabs.sendMessage(
-        tabId,
-        {
-          action: 'HIDE'
-        },
-        {
-          frameId: 0
-        },
-        () => {}
-      );
-    }
-    chrome.tabs.captureVisibleTab(chrome.windows.WINDOW_ID_CURRENT, { format: 'png' }, (imgData) => {
-      if (chrome.runtime.lastError || !imgData) {
-        console.warn('Erreur capture screenshot:', chrome.runtime.lastError?.message);
-        resolve(false);
-        return;
-      }
+  const now = Date.now();
+  const delay = isNaN(now - state.last) ? 0 : now - state.last;
+  const action = new Action(delay, ActionType.SCREENSHOT, null, imgData);
+  action.timestamp = now;
+  if (annotations?.length) {
+    action.annotations = annotations;
+  }
 
-      const now = Date.now();
-      const delay = isNaN(now - state.last) ? 0 : now - state.last;
-
-      const action = new Action(delay, ActionType.SCREENSHOT, null, imgData);
-      action.timestamp = now;
-      if (annotations?.length) {
-        action.annotations = annotations;
-      }
-
-      state.record!.actions.push(action);
-      state.lastAction = action;
-      state.last = now;
-      if (isPopupVisible) {
-        chrome.tabs.sendMessage(
-          tabId,
-          {
-            action: 'SHOW'
-          },
-          {
-            frameId: 0
-          },
-          () => {}
-        );
-      }
-      saveUiRecordToLocalStorage(state.record!);
-      resolve(true);
-    });
-  });
+  state.record.actions.push(action);
+  state.lastAction = action;
+  state.last = now;
+  state.record.last = state.last;
+  saveUiRecordToLocalStorage(state.record);
+  return true;
 }
 
-export function addComment(comment: string, tabId?: number): void {
+export async function addComment(comment: string, tabId?: number): Promise<void> {
   const state = getState(tabId);
-
-  if (!state.record) {
-    state.record = new Record();
-    state.record.actions = [];
-  }
+  await ensureRecord(state, tabId);
 
   // Vérifier la limite d'actions
   if (!canAddAction(state)) {
@@ -668,6 +672,7 @@ export function addComment(comment: string, tabId?: number): void {
   state.record.actions.push(action);
   state.lastAction = action;
   state.last = now;
+  state.record.last = state.last;
   saveUiRecordToLocalStorage(state.record);
 }
 
@@ -704,7 +709,9 @@ export async function attachHttpSettledScreenshot(data: { requestId: string }, t
   }
 
   http.screenshot = capture.imgData;
-  saveUiRecordToLocalStorage(state.record!);
+  if (state.record?.httpRecords?.includes(http)) {
+    saveUiRecordToLocalStorage(state.record);
+  }
 }
 
 /**
@@ -769,6 +776,7 @@ export function replaceRecord(record: Record | null, tabId?: number): void {
   });
 
   states.forEach((state) => {
+    state.hydrated = true;
     if (!record) {
       state.record = null;
       state.lastAction = null;
@@ -788,13 +796,9 @@ export function replaceRecord(record: Record | null, tabId?: number): void {
   });
 }
 
-export function addHttpUserAction(data: HttpReturn, tabId?: number): void {
+export async function addHttpUserAction(data: HttpReturn, tabId?: number): Promise<void> {
   const state = getState(tabId);
-
-  if (!state.record) {
-    state.record = new Record();
-    state.lastAction = null;
-  }
+  await ensureRecord(state, tabId);
   if (!state.record.httpRecords) {
     state.record.httpRecords = [];
   }
@@ -820,16 +824,12 @@ export function addHttpUserAction(data: HttpReturn, tabId?: number): void {
 /** Plafond de logs conservés par session : borne la taille du rapport sur une page très verbeuse. */
 const MAX_CONSOLE_LOGS = 300;
 
-export function addConsoleLogs(entries: ConsoleLogEntry[], tabId?: number): void {
+export async function addConsoleLogs(entries: ConsoleLogEntry[], tabId?: number): Promise<void> {
   if (!Array.isArray(entries) || !entries.length) {
     return;
   }
   const state = getState(tabId);
-
-  if (!state.record) {
-    state.record = new Record();
-    state.lastAction = null;
-  }
+  await ensureRecord(state, tabId);
   if (!state.record.consoleLogs) {
     state.record.consoleLogs = [];
   }
@@ -842,9 +842,13 @@ export function addConsoleLogs(entries: ConsoleLogEntry[], tabId?: number): void
   saveUiRecordToLocalStorage(state.record);
 }
 
-export function loadRecordFromStorage(tabId?: number): Promise<void> {
+export async function loadRecordFromStorage(tabId?: number): Promise<void> {
   const state = getState(tabId);
+  await readRecordFromStorage(state);
+  state.hydrated = true;
+}
 
+function readRecordFromStorage(state: RecordingState): Promise<void> {
   // Ne pas charger si le record vient d'être supprimé (flag en mémoire)
   if (recordDeletedFlag) {
     state.last = Date.now();
@@ -900,6 +904,7 @@ export function deleteRecord(tabId?: number): Promise<void> {
     const state = getState(tabId);
     state.record = null;
     state.lastAction = null;
+    state.hydrated = true;
 
     // Annuler toute sauvegarde en attente pour éviter de restaurer l'ancien record
     if (saveDebounceTimer) {
