@@ -69,17 +69,11 @@
   box-shadow: var(--mmn-shadow-dialog);
   background: #f9fbfc;
   color: #173a4a;
-  --nav-active: #144e63;
-  --nav-active-text: white;
-  --nav-icon: #b8e4ed;
 }
 
 .black-theme .sidenav.mat-drawer {
   background: #162832;
   color: #e6f4f8;
-  --nav-active: #b8e4ed;
-  --nav-active-text: #103848;
-  --nav-icon: #10485b;
 }
 
 .sidenav .nav-section {
@@ -133,20 +127,22 @@
     outline-offset: 1px;
   }
   &.selected {
-    background: var(--nav-active);
-    color: var(--nav-active-text);
-    --tool-ink: var(--nav-icon);
+    position: relative;
+
     .mdc-list-item__primary-text {
       font-weight: 700;
-    }
-    .mdc-list-item__primary-text::after {
-      content: '';
-      width: 8px;
-      height: 8px;
-      flex: none;
-      margin-left: auto;
-      border-radius: 50%;
-      background: #ffa632;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset-inline-start: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 3px;
+        height: 24px;
+        border-radius: 2px;
+        background: #f59b23;
+      }
     }
   }
 }
