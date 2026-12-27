@@ -6,7 +6,9 @@ Tout ce qu'il faut pour mettre à jour la fiche dans la
 ## 1. Visuels
 
 ```bash
-node store-assets/generate.mjs
+npm run build
+SHOTS=1 node store-assets/demo-video.mjs en   # captures brutes → img/store-*.png (prérequis : voir § 6)
+node store-assets/generate.mjs                # visuels finaux
 ```
 
 Génère dans `store-assets/out/{en,fr}/` :
@@ -17,9 +19,10 @@ Génère dans `store-assets/out/{en,fr}/` :
 | `promo-small-440x280.png`                          | Small promo tile                                                 |
 | `promo-marquee-1400x560.png`                       | Marquee promo tile (utilisée si Google met l'extension en avant) |
 
-Les captures sont construites à partir de `img/store-1-mocks.png` … `img/store-5-inspect.png`, prises sur le
-[Tuello Playground](https://kalman33.github.io/Tuello/) avec le panneau Tuello ouvert. Pour la mosaïque, importer
-`store-assets/mosaic-demo.json` (sites de démo publics). Après une nouvelle capture, relancer le script.
+Les captures sont construites à partir de `img/store-1-mocks.png` … `img/store-5-inspect.png`, prises automatiquement
+sur le Tuello Playground (`demo/`) par le script de la vidéo, avec la mosaïque de `store-assets/mosaic-demo.json`.
+Pour n'en refaire qu'une partie : `SKIP=mocks,json,track,form,search,replay` saute des scènes, `OUT_DIR=<dossier>`
+écrit ailleurs.
 
 Les visuels FR se chargent dans la fiche localisée « Français » (console → Store listing → langue).
 
@@ -162,7 +165,8 @@ Open source : https://github.com/kalman33/Tuello
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
 
-Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées) :
+Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées), à remplacer par celles tournées le 2026-12-27 avec la
+nouvelle interface :
 
 - EN : https://youtu.be/qb1dFSRJgE8
 - FR : https://youtu.be/AnNMrdBX3_w

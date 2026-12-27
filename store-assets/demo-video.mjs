@@ -4,6 +4,9 @@
 // Prérequis : npm run build && npm install --no-save playwright && npx playwright install chromium
 // Usage     : node store-assets/demo-video.mjs [en|fr]   → store-assets/out/video/demo-<lang>.webm
 //
+// SHOTS=1   : au lieu de filmer, prend les captures brutes de la fiche (img/store-*.png), à passer
+//             ensuite dans generate.mjs.
+//
 // Le panneau Tuello est une iframe injectée dans la page : il est filmé avec elle, mais disparaît
 // à chaque rechargement. openPanel() le rouvre comme le fait la popup (ACTIVATE puis 'toggle').
 
@@ -19,7 +22,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const extensionDir = join(root, 'dist', 'tuello');
 const demoDir = join(root, 'demo');
 // OUT_DIR : tourner ailleurs, pour relire la vidéo avant de remplacer la précédente
-const outDir = process.env.OUT_DIR ?? join(root, 'store-assets', 'out', 'video');
+const SHOTS = !!process.env.SHOTS;
+const outDir = process.env.OUT_DIR ?? (SHOTS ? join(root, 'img') : join(root, 'store-assets', 'out', 'video'));
 const lang = process.argv[2] === 'fr' ? 'fr' : 'en';
 
 // 16:9, assez petit pour que le panneau (largeur fixe en px) reste lisible une fois la vidéo en plein écran
@@ -110,6 +114,9 @@ const pause = (page, ms) => page.waitForTimeout(ms);
 /** Bandeau de sous-titre en bas à gauche de la page (réinjecté après chaque rechargement). */
 let currentCaption = null;
 async function caption(page, key) {
+  if (SHOTS) {
+    return;
+  }
   currentCaption = key;
   await page.evaluate(
     ([text, bottom, onTop]) => {
@@ -207,6 +214,26 @@ async function clearStage(page) {
   await caption(page, null);
   await page.evaluate(() => window.__hideDemoCursor?.());
   await pause(page, 500);
+}
+
+/** Capture brute de la fiche, sans curseur ; le cadrage est rétabli ensuite. Sans effet pendant un tournage. */
+const SHOT_SIZE = { width: 1276, height: 567 };
+async function shoot(page, name, prepare) {
+  if (!SHOTS) {
+    return;
+  }
+  await page.setViewportSize(SHOT_SIZE);
+  await pause(page, 600);
+  await prepare?.();
+  for (const frame of page.frames()) {
+    await frame.evaluate(() => window.__hideDemoCursor?.()).catch(() => {});
+  }
+  await pause(page, 1500);
+  await mkdir(outDir, { recursive: true });
+  await page.screenshot({ path: join(outDir, `${name}.png`) });
+  console.log(`Capture : ${name}`);
+  await page.setViewportSize(VIEWPORT);
+  await pause(page, 600);
 }
 
 /** Menu circulaire d'enregistrement (chrome/src/utils/recordMenu.ts), ouvert sous le curseur. */
@@ -318,7 +345,7 @@ async function highlight(locator) {
 async function sceneMocks(sw, page, panel) {
   await caption(page, 'record');
   await pause(page, 1200);
-  await panel.locator('#guide-recorder-record').click();
+  await tap(page, panel.locator('#guide-recorder-record button'));
   await pause(page, 900);
   panel = await reload(sw, page);
   await pause(page, 1800);
@@ -342,12 +369,18 @@ async function sceneMocks(sw, page, panel) {
   await pause(page, 800);
 
   await caption(page, 'mock');
-  await panel.locator('#guide-recorder-mock').click();
+  await tap(page, panel.locator('#guide-recorder-mock button'));
   await pause(page, 900);
   panel = await reload(sw, page);
   const firstCard = page.locator('#product-grid li').first();
   await pause(page, 800);
   await scrollTo(page, '#products');
+  await shoot(page, 'store-1-mocks', async () => {
+    for (const path of ['', '/response', '/response/products', '/response/products/0']) {
+      await expand(panel, page, `${base}${path}`);
+    }
+    await scrollTo(page, '#product-grid');
+  });
   await highlight(firstCard);
   const text = await firstCard.textContent();
   if (!text.includes('Tuello Mascara') || !text.includes('0.99')) {
@@ -355,7 +388,7 @@ async function sceneMocks(sw, page, panel) {
   }
   await pause(page, 3000);
   // Mocks coupés : le rejeu ne les applique pas, le total du panier vérifié (sceneReplay) serait différent
-  await panel.locator('#guide-recorder-mock').click();
+  await tap(page, panel.locator('#guide-recorder-mock button'));
   await pause(page, 300);
   return panel;
 }
@@ -477,6 +510,19 @@ async function sceneSearch(sw, page, panel) {
   const input = panel.locator('#search-input');
 
   // Types proposés : balise, attribut, texte, sélecteur CSS
+  if (SHOTS) {
+    await pickOption(page, panel, type, 3);
+    await typeInto(page, input, '.product-card');
+    // Attribut dont la valeur est affichée, obligatoire pour un sélecteur
+    await typeInto(page, panel.locator('#search-attribute'), 'data-product-id');
+    await tap(page, panel.locator('#guide-search-add'));
+    await tap(page, panel.locator('#guide-search-toggle button'));
+    await page.locator('[id^="tuello-search-"]').first().waitFor();
+    await tap(page, panel.locator('.toolbar-action:has(mat-icon:text("close"))').first());
+    await shoot(page, 'store-5-inspect', () => scrollTo(page, '#products'));
+    await sw.evaluate(() => chrome.storage.local.set({ searchElementsActivated: false, tuelloElements: [] }));
+    return openPanel(sw, page);
+  }
   await pickOption(page, panel, type, 1);
   await typeInto(page, input, 'data-track');
   await tap(page, panel.locator('#guide-search-add'));
@@ -658,8 +704,10 @@ async function sceneReplay(sw, page, panel) {
   }
 
   await caption(page, 'speed');
-  await tap(page, panel.locator('.compaction mat-button-toggle button').nth(2));
+  await pickOption(page, panel, panel.locator('.compaction mat-select'), 2);
   await pause(page, 2000);
+
+  await shoot(page, 'store-2-replay', () => scrollTo(page, '#products'));
 
   // Bascule « release v2 » du footer, faite à la vue de tous (hors enregistrement)
   await caption(page, 'release');
@@ -700,6 +748,30 @@ async function sceneReplay(sw, page, panel) {
   return openPanel(sw, page);
 }
 
+/**
+ * Capture étroite, agrandie dans le visuel final : prise en densité 3, dans un navigateur à part (avec
+ * l'extension, cette densité fausse la taille du panneau).
+ */
+async function shootReport(reportPath) {
+  const browser = await chromium.launch();
+  try {
+    const report = await browser.newPage({ viewport: { width: 315, height: 590 }, deviceScaleFactor: 3 });
+    await report.goto(pathToFileURL(reportPath).href);
+    await report
+      .getByRole('heading', { name: /visual comparison|comparaison visuelle/i })
+      .first()
+      .evaluate((el) => {
+        el.style.scrollMarginTop = '14px';
+        el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      });
+    await pause(report, 1500);
+    await report.screenshot({ path: join(outDir, 'store-3-report.png') });
+    console.log('Capture : store-3-report');
+  } finally {
+    await browser.close();
+  }
+}
+
 async function sceneReport(sw, page, panel, workDir) {
   await caption(page, 'report');
   await panel.locator('button:has(mat-icon:text("code"))').first().click();
@@ -715,6 +787,9 @@ async function sceneReport(sw, page, panel, workDir) {
   await pause(page, 600);
 
   await page.goto(pathToFileURL(reportPath).href);
+  if (SHOTS) {
+    await shootReport(reportPath);
+  }
   await caption(page, 'report');
   await pause(page, 2200);
   for (let i = 0; i < 3; i++) {
@@ -726,12 +801,13 @@ async function sceneReport(sw, page, panel, workDir) {
 
 async function sceneMosaic(sw, page) {
   const config = JSON.parse(await readFile(join(root, 'store-assets', 'mosaic-demo.json'), 'utf8'));
-  await sw.evaluate((c) => chrome.storage.local.set({ mosaicConfig: c }), config);
+  await sw.evaluate((c) => chrome.storage.local.set(c), { mosaicConfig: config, ...(SHOTS ? { darkMode: true } : {}) });
   const extensionId = new URL(sw.url()).host;
   await page.goto(`chrome-extension://${extensionId}/mosaic/mosaic.html`);
   await page.getByText('Demo shops').first().waitFor();
   await caption(page, 'mosaic');
   await pause(page, 2000);
+  await shoot(page, 'store-4-mosaic');
   await page.getByText('Demo shops').first().click();
   await pause(page, 2500);
   await typeInto(page, page.locator('input').first(), 'lumen');
@@ -780,7 +856,7 @@ const context = await chromium.launchPersistentContext('', {
   locale: lang === 'fr' ? 'fr-FR' : 'en-US',
   acceptDownloads: true,
   args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
-  recordVideo: { dir: join(workDir, 'video'), size: VIEWPORT }
+  ...(SHOTS ? { colorScheme: 'dark' } : { recordVideo: { dir: join(workDir, 'video'), size: VIEWPORT } })
 });
 
 try {
@@ -811,7 +887,7 @@ try {
   const t0 = Date.now();
   const step = (name) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s  ${name}`);
   // Mise au point : SKIP=mocks,json,track,search,form,replay saute les scènes nommées
-  const skip = (process.env.SKIP ?? '').split(',');
+  const skip = (process.env.SKIP ?? (SHOTS ? 'json,track,form' : '')).split(',');
   if (!skip.includes('mocks')) {
     panel = await sceneMocks(sw, page, panel);
     step('mocks');
@@ -840,16 +916,20 @@ try {
   }
   await sceneMosaic(sw, page);
   step('mosaïque');
-  await outro(page);
-  step('fin');
+  if (SHOTS) {
+    await context.close();
+  } else {
+    await outro(page);
+    step('fin');
 
-  const video = page.video();
-  await context.close();
-  await mkdir(outDir, { recursive: true });
-  const target = join(outDir, `demo-${lang}.webm`);
-  await rename(await video.path(), target);
-  console.log(`Vidéo : ${target}`);
-  exportMp4(target);
+    const video = page.video();
+    await context.close();
+    await mkdir(outDir, { recursive: true });
+    const target = join(outDir, `demo-${lang}.webm`);
+    await rename(await video.path(), target);
+    console.log(`Vidéo : ${target}`);
+    exportMp4(target);
+  }
 } catch (e) {
   await mkdir(outDir, { recursive: true });
   await context
