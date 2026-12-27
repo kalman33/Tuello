@@ -164,11 +164,12 @@ Open source : https://github.com/kalman33/Tuello
 ## 6. Vidéo YouTube — storyboard
 
 À tourner sur le Playground (voir `demo/SCENARIOS.md`), puis coller l'URL YouTube dans « Promo video ».
+La console refuse les liens courts `youtu.be/…` : utiliser `https://www.youtube.com/watch?v=…`.
 
 Vidéos en ligne (chaîne YouTube « M Tuello », non répertoriées) :
 
-- EN : https://youtu.be/WlpXgTJmEMY
-- FR : https://youtu.be/Mcek-ckxdfE
+- EN : https://www.youtube.com/watch?v=WlpXgTJmEMY
+- FR : https://www.youtube.com/watch?v=Mcek-ckxdfE
 
 La vidéo est tournée automatiquement par un script Playwright, qui sert `demo/` en local et filme l'extension buildée :
 
