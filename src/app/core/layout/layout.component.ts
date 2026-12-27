@@ -139,7 +139,7 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
 
   animationDone($event) {
     if ($event.toState !== 'active') return;
-    this.title = 'TUELLO';
+    this.title = 'Tuello';
     this.titleAnimated = true;
     this.changeDetectorRef.detectChanges();
   }
