@@ -1,3 +1,4 @@
+import { ToolIconComponent } from '../tool-icon.component';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { NgClass } from '@angular/common';
 import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
@@ -28,13 +29,30 @@ import { RateSupportComponent } from './rate-support/rate-support.component';
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [routeAnimations, fadeInAnimation, slideInMenuAnimation],
-  imports: [MatToolbar, NgClass, ExtendedModule, MatSlideToggle, MatIconButton, MatIcon, MatSidenavContainer, MatSidenav, MatNavList, MatListItem, RouterLink, MatLine, MatButton, MatSidenavContent, RouterOutlet, TranslatePipe, MatTooltip]
+  imports: [
+    ToolIconComponent,
+    MatToolbar,
+    NgClass,
+    ExtendedModule,
+    MatSlideToggle,
+    MatIconButton,
+    MatIcon,
+    MatSidenavContainer,
+    MatSidenav,
+    MatNavList,
+    MatListItem,
+    RouterLink,
+    MatLine,
+    MatButton,
+    MatSidenavContent,
+    RouterOutlet,
+    TranslatePipe,
+    MatTooltip
+  ]
 })
 export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
   isOpen = false;
   activate = true;
-  title = '';
-  titleAnimated = false;
   selectedIndex = 0;
   menuLabels: string[] = [];
   stateFadeAnimation = 'inactive';
@@ -118,13 +136,6 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
         () => {}
       );
     });
-  }
-
-  animationDone($event) {
-    if ($event.toState !== 'active') return;
-    this.title = 'TUELLO';
-    this.titleAnimated = true;
-    this.changeDetectorRef.detectChanges();
   }
 
   toggleDesactivate(e) {

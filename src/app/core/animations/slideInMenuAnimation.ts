@@ -7,6 +7,6 @@ export const slideInMenuAnimation =
     transition('inactive => active', [
       // before 2.1: transition('void => *', [
       query('a ', style({ transform: 'translateX(-100%)' })),
-      query('a', stagger('100ms', [animate('200ms', style({ transform: 'translateX(0)' }))]))
+      query('a', stagger('25ms', [animate('140ms', style({ transform: 'translateX(0)' }))]))
     ])
   ]);

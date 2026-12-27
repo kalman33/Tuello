@@ -1,10 +1,9 @@
-import { LowerCasePipe } from '@angular/common';
+import { MatMenuModule } from '@angular/material/menu';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
-import { FlexModule } from '@ngbracket/ngx-layout/flex';
 import { TranslatePipe } from '@ngx-translate/core';
 import { take } from 'rxjs';
 import { ChromeExtentionUtilsService } from '../../core/utils/chrome-extention-utils.service';
@@ -16,7 +15,7 @@ import { Action } from '../models/Action';
   templateUrl: './action.component.html',
   styleUrls: ['./action.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlexModule, MatTooltip, MatIcon, MatIconButton, LowerCasePipe, TranslatePipe]
+  imports: [MatMenuModule, MatTooltip, MatIcon, MatIconButton, TranslatePipe]
 })
 export class ActionComponent implements OnChanges {
   @Input() action: Action;
@@ -38,6 +37,9 @@ export class ActionComponent implements OnChanges {
 
   /** Élément d'une vérification de visibilité, tel que l'utilisateur le reconnaît */
   assertionSubject = '';
+  eventDetail = '';
+  eventKey = '';
+  navigationPath = '';
 
   constructor(
     public dialog: MatDialog,
@@ -48,7 +50,29 @@ export class ActionComponent implements OnChanges {
     if (changes['action']) {
       this.navigationUrl = this.action?.userAction?.hrefLocation || '';
       this.isReload = this.action?.userAction?.type === 'reload';
-      const target = this.action?.userAction?.target;
+      const event = this.action?.userAction;
+      const target = event?.target;
+      this.navigationPath = this.navigationUrl.split(/[?#]/)[0].replace(/^https?:\/\/[^/]+/, '') || (this.navigationUrl ? '/' : '');
+      const label = target?.name || target?.label || target?.text || target?.placeholder;
+      this.eventKey = '';
+      this.eventDetail = '';
+      switch (event?.type) {
+        case 'click':
+          this.eventKey = 'mmn.ui.click';
+          this.eventDetail = label || (event.x != null && event.y != null ? 'x ' + event.x + ' · y ' + event.y : '');
+          break;
+        case 'input':
+          this.eventKey = 'mmn.ui.input';
+          // Décrire le champ sans exposer la valeur saisie.
+          this.eventDetail = label || event.selector || '';
+          break;
+        case 'scroll':
+          this.eventKey = 'mmn.ui.scroll';
+          this.eventDetail = event.scrollY != null ? 'y ' + event.scrollY : '';
+          break;
+        default:
+          this.eventDetail = event?.value || '';
+      }
       this.assertionSubject = target?.name || target?.label || target?.text || target?.placeholder || this.action?.userAction?.selector || '';
     }
   }

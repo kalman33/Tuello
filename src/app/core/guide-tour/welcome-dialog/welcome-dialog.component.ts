@@ -1,9 +1,9 @@
+import { ToolIconComponent } from '../../tool-icon.component';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import { WELCOME_FEATURES, WelcomeDialogResult, WelcomeFeature } from '../guide-tour.models';
 import { welcomeDialogAnimation } from '../guide-tour.animations';
@@ -14,7 +14,7 @@ import { welcomeDialogAnimation } from '../guide-tour.animations';
   styleUrls: ['./welcome-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatCheckboxModule, TranslatePipe],
+  imports: [ToolIconComponent, FormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, TranslatePipe],
   animations: [welcomeDialogAnimation]
 })
 export class WelcomeDialogComponent {

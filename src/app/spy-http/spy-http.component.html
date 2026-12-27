@@ -1,5 +1,6 @@
 <div class="container">
   <div fxFlex="99%">
+    <h1 class="tool-heading">{{ 'mmn.ui.replay' | translate }}</h1>
     <div class="button-row" fxLayout="row wrap" fxLayoutAlign="start center" [ngClass]="routeAnimationsElements">
       <button id="guide-spy-record" [disabled]="spyActif || playing" mat-flat-button color="primary" (click)="startRecording()">
         <mat-icon>mic</mat-icon>
@@ -12,25 +13,19 @@
           {{ 'mmn.spy-http.button.stop' | translate }}
         </button>
       } @else {
-        <button id="guide-spy-play" [disabled]="!actions?.length" mat-flat-button color="primary" (click)="startPlaying()">
+        <button id="guide-spy-play" [disabled]="!actions?.length" mat-stroked-button color="primary" (click)="startPlaying()">
           <mat-icon>play_circle_outline</mat-icon>
           {{ 'mmn.spy-http.button.play' | translate }}
         </button>
       }
-      @if (actions?.length > 0) {
-        <button [disabled]="playing" mat-flat-button color="primary" (click)="deleteRecords()">
-          <mat-icon>delete</mat-icon>
-          {{ 'mmn.spy-http.button.delete' | translate }}
-        </button>
-      }
-      <button id="guide-spy-scenario" [disabled]="spyActif || playing || !actions?.length" mat-flat-button color="primary" (click)="openExport()">
-        <mat-icon>ios_share</mat-icon>
-        {{ 'mmn.spy-http.button.export' | translate }}
-      </button>
-      <button [disabled]="spyActif || playing" mat-flat-button color="primary" (click)="selectFile()">
-        <mat-icon>upload_file</mat-icon>
-        {{ 'mmn.spy-http.button.import' | translate }}
-      </button>
+      <button id="guide-spy-scenario" mat-icon-button [matMenuTriggerFor]="tools" [attr.aria-label]="'mmn.ui.more' | translate"><mat-icon>more_horiz</mat-icon></button>
+      <mat-menu #tools="matMenu">
+        <button mat-menu-item [disabled]="spyActif || playing || !actions?.length" (click)="openExport()"><mat-icon>ios_share</mat-icon>{{ 'mmn.spy-http.button.export' | translate }}</button>
+        <button mat-menu-item [disabled]="spyActif || playing" (click)="selectFile()"><mat-icon>upload_file</mat-icon>{{ 'mmn.spy-http.button.import' | translate }}</button>
+        @if (actions?.length) {
+          <button mat-menu-item class="menu-delete" [disabled]="playing" (click)="deleteRecords()"><mat-icon>delete</mat-icon>{{ 'mmn.ui.clear' | translate }}</button>
+        }
+      </mat-menu>
       <input style="display: none" #fileInput type="file" (change)="onChange($event)" accept=".json" />
       @if (playerService.comparisonResults) {
         <button mat-flat-button color="warn" [routerLink]="['/spy/results']" [skipLocationChange]="true">
@@ -58,25 +53,31 @@
               <mat-icon>speed</mat-icon>
               {{ 'mmn.spy-http.compaction.label' | translate }}
             </span>
-            <mat-button-toggle-group [value]="compactionLevel" (change)="setCompactionLevel($event.value)" [hideSingleSelectionIndicator]="true" [attr.aria-label]="'mmn.spy-http.compaction.label' | translate">
-              @for (level of compactionLevels; track level) {
-                <mat-button-toggle [value]="level">
-                  {{ 'mmn.spy-http.compaction.level.' + level | translate }}
-                  <span class="compaction-seconds">{{ compactedSeconds(level) }} s</span>
-                </mat-button-toggle>
-              }
-            </mat-button-toggle-group>
+            <mat-form-field class="mmn-field-control" subscriptSizing="dynamic">
+              <mat-select [value]="compactionLevel" [placeholder]="'mmn.ui.custom' | translate" (selectionChange)="setCompactionLevel($event.value)" [aria-label]="'mmn.spy-http.compaction.label' | translate">
+                @for (level of compactionLevels; track level) {
+                  <mat-option [value]="level">{{ 'mmn.spy-http.compaction.level.' + level | translate }} · {{ compactedSeconds(level) }} s</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+        }
+        @if (!actions?.length) {
+          <div class="tool-empty">
+            <div class="tuello-scene replay-scene" aria-hidden="true"></div>
+            <h2>{{ (spyActif ? 'mmn.ui.recording' : 'mmn.ui.first') | translate }}</h2>
+            <p>{{ (spyActif ? 'mmn.ui.recordHelp' : 'mmn.ui.firstHelp') | translate }}</p>
           </div>
         }
         @if (actions) {
-          <mat-list cdkDropList [cdkDropListData]="actions" (cdkDropListDropped)="onTaskDrop($event)">
+          <mat-list class="replay-list" cdkDropList [cdkDropListData]="actions" (cdkDropListDropped)="onTaskDrop($event)">
             @for (action of actions; track action.id; let i = $index) {
               <mat-list-item>
                 <mmn-action
                   cdkDrag
                   [index]="i"
                   [action]="action"
-                  class="animate__animated animate__lightSpeedInRight"
+                  class="animate__animated animate__fadeIn"
                   [ngClass]="{ selected: playerService.pausedActionNumber === i }"
                   (delete)="deleteAction($event)"
                   (duplicate)="duplicateAction($event)"

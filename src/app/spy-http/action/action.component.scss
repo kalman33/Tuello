@@ -1,77 +1,80 @@
-.actions {
-  text-align: right;
-}
-
-div {
-  font-size: 12px;
-  align-items: center;
+.action-row {
   display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  border-bottom: 1px solid var(--mmn-hover-bg);
+  min-height: 48px;
+  color: var(--mmn-label);
 }
 
-div img {
-  margin-left: 20px;
-}
-
-mat-icon {
-  font-size: 16px;
-}
-
+.actions,
 .label {
   display: flex;
-  padding: .2em .2em;
-  margin: 5px 5px;
-  font-size: 75%;
-  font-weight: bold;
-  line-height: 1;
-  color: #fff;
-  text-align: center;
-  white-space: nowrap;
-  vertical-align: baseline;
-  border-radius: .25em;
-  height: 15px;
-}
-
-.label mat-icon {
-  font-size: 12px;
-  display: flex;
   align-items: center;
-
+  flex: none;
 }
 
-.actionType {
-  background-color: #6F9EAC;
+.actions {
+  margin-left: auto;
 }
-
-.screenshot {
-  background-color: #EBBA7D;
+.actions button {
+  width: 38px;
+  padding-inline: 7px;
+  --mat-icon-button-touch-target-size: 38px;
 }
-
+.label {
+  color: var(--mmn-primary);
+  font:
+    600 13px system-ui,
+    sans-serif;
+  gap: 4px;
+}
+.label mat-icon,
+.actions mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
 .annotated {
-  margin-left: 8px;
   color: #e02424;
 }
-
-.windowResize {
-  background-color: #95242e;
-}
-
-.testStart {
-  background-color: #1b5064;
-  color: white;
-}
-
-.assertion {
-  background-color: #4c8c4a;
-  color: white;
-}
-
-
 .delay {
-  background-color: #bbb;
+  font: 11px monospace;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 8px 0;
+  min-width: 62px;
+  text-align: left;
+  cursor: pointer;
 }
 
 .data {
-  marging-left: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+img {
+  cursor: pointer;
+}
+@media (max-width: 400px) {
+  .action-row {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .label {
+    font-size: 12px;
+  }
+  .label mat-icon {
+    display: none;
+  }
+  .delay {
+    min-width: 50px;
+    font-size: 10px;
+  }
 }
 
 ::ng-deep .mat-mdc-tooltip {

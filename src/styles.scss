@@ -256,20 +256,17 @@ body.black-theme {
   flex-direction: column;
   max-height: 80vh;
 
+  overflow-y: auto;
+
   .welcome-header {
-    background: linear-gradient(-45deg, #8facb6, #417182, #1b5064, #123d4f);
-    background-size: 400% 400%;
-    animation: gradient-shift 8s ease infinite;
+    background: #123e50;
     color: white;
-    padding: 20px 24px;
+    padding: 12px 20px 16px;
     text-align: center;
     flex-shrink: 0;
 
-    img {
-      width: 48px;
-      height: 48px;
-      margin-bottom: 12px;
-    }
+    .welcome-scene { width: min(112px, 16vh); }
+    @media (max-height: 550px) { .welcome-scene { display: none; } }
 
     h1 {
       margin: 0 0 4px;
@@ -286,10 +283,10 @@ body.black-theme {
 
   .welcome-features {
     padding: 16px;
-    max-height: 200px;
+    max-height: 230px;
     overflow-y: auto;
     flex: 1;
-    min-height: 0;
+    min-height: 86px;
 
     .feature-item {
       display: flex;
@@ -308,14 +305,7 @@ body.black-theme {
         margin-bottom: 0;
       }
 
-      mat-icon {
-        color: #d59f5d;
-        margin-right: 10px;
-        flex-shrink: 0;
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
-      }
+      mmn-tool-icon { margin-right: 12px; }
 
       .feature-text {
         h4 {
@@ -691,4 +681,43 @@ body.black-theme .cdk-overlay-dark-backdrop {
 .mat-drawer-backdrop.mat-drawer-shown {
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+}
+
+body.black-theme { --tool-ink: #88ccdc; }
+
+.tuello-scene {
+  margin: auto;
+  width: min(200px, 28vh);
+  aspect-ratio: 1;
+  background: url('./assets/img/tuello-scenes.webp') left center / 300% auto no-repeat;
+  border-radius: 50%;
+  background-color: #edf6fa;
+}
+
+.capture-scene { background-position: center; }
+.replay-scene { background-position: right center; }
+
+.tool-heading {
+  margin: 12px 0;
+  font: 650 20px/1.2 system-ui, sans-serif;
+  color: var(--mmn-primary);
+}
+
+.tool-empty {
+  text-align: center;
+  color: var(--mmn-label);
+  padding: 12px;
+  font-size: 14px;
+
+  h2 { font: 650 19px system-ui, sans-serif; color: var(--mmn-primary); margin: 4px 0; }
+  p { line-height: 1.5; margin: 6px auto 16px; max-width: 34ch; }
+}
+
+button.mat-mdc-menu-item.menu-delete { color: #b72b26; }
+.black-theme button.mat-mdc-menu-item.menu-delete { color: #ffaba4; }
+@media (prefers-reduced-motion: reduce) {
+  .navbar-container .animate__animated, .navbar-container .nav-icon *, .sidenav mmn-tool-icon {
+    animation: none !important;
+    transition: none !important;
+  }
 }

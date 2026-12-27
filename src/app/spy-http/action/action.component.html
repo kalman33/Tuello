@@ -1,29 +1,27 @@
-<div fxLayout="row">
-  <div fxFlex="15%" (click)="reduceDelay()" class="label delay" matTooltip="(ms)">
-    <mat-icon class="v-align-middle">access_time</mat-icon>
-    <span class="v-align-middle">+ {{ action.delay }}</span>
-  </div>
+<div class="action-row">
+  <button type="button" (click)="reduceDelay()" class="delay" [matTooltip]="'mmn.ui.delay' | translate">
+    <span class="v-align-middle">+{{ action.delay }} ms</span>
+  </button>
 
   <!-- navigate -->
   @if (action.actionType === 'NAVIGATE') {
-    <div fxFlex="15%" class="label screenshot" [matTooltip]="navigationUrl" matTooltipClass="navigation-url-tooltip">
+    <div class="label screenshot" [matTooltip]="navigationUrl" matTooltipClass="navigation-url-tooltip">
       <mat-icon class="v-align-middle">{{ isReload ? 'refresh' : 'my_location' }}</mat-icon>
       <span class="v-align-middle">{{ (isReload ? 'mmn.spy-http.actions.type.reload' : 'mmn.spy-http.actions.type.navigate') | translate }}</span>
     </div>
-    <div fxFlex="50%">
-      @if (action?.data) {
-        <img style="display: block; width: 40px; height: 40px" (click)="chromeExtentionUtilsService.openImageViewer(action?.data)" [src]="action?.data" alt="Navigation" />
-      }
-    </div>
+    <div class="data">{{ navigationPath }}</div>
+    @if (action?.data) {
+      <img style="width: 40px; height: 40px" (click)="chromeExtentionUtilsService.openImageViewer(action?.data)" [src]="action?.data" alt="Navigation" />
+    }
   }
 
   <!-- screenshot -->
   @if (action.actionType === 'SCREENSHOT') {
-    <div fxFlex="15%" class="label screenshot">
+    <div class="label screenshot">
       <mat-icon class="v-align-middle">photo_camera</mat-icon>
       <span class="v-align-middle">{{ 'mmn.spy-http.actions.type.screenshot' | translate }}</span>
     </div>
-    <div fxFlex="50%">
+    <div>
       <img style="display: block; width: 50px; height: 50px" (click)="chromeExtentionUtilsService.openImageViewer(action?.data)" [src]="action?.data" alt="Screenshot" />
       @if (action.annotations?.length) {
         <mat-icon class="annotated" [matTooltip]="'mmn.record-menu.annotate.badge' | translate">brush</mat-icon>
@@ -33,84 +31,72 @@
 
   <!-- record by img -->
   @if (action.actionType === 'RECORD_BY_IMAGE') {
-    <div fxFlex="15%" class="label screenshot">
+    <div class="label screenshot">
       <mat-icon class="v-align-middle">photo_camera</mat-icon>
       <span class="v-align-middle">{{ 'mmn.spy-http.actions.type.record.by.img' | translate }}</span>
     </div>
-    <div fxFlex="50%">
+    <div>
       <img style="display: block; width: 30px; height: 30px" (click)="chromeExtentionUtilsService.openImageViewer(action?.userAction?.value)" [src]="action?.userAction?.value" alt="Screenshot" />
     </div>
   }
 
   <!-- record by label -->
   @if (action.actionType === 'RECORD_BY_LABEL') {
-    <div fxFlex="15%" class="label screenshot">
+    <div class="label screenshot">
       <mat-icon class="v-align-middle">text_fields</mat-icon>
       <span class="v-align-middle">{{ 'mmn.spy-http.actions.type.record.by.label' | translate }}</span>
     </div>
-    <div fxFlex="50%" class="data">{{ action?.userAction?.label }}</div>
+    <div class="data">{{ action?.userAction?.label }}</div>
   }
 
   <!-- Comment -->
   @if (action.actionType === 'COMMENT') {
     <!-- commentaire au survol : affiché en ligne, il décalait les boutons d'action -->
-    <div fxFlex="15%" class="label screenshot" [matTooltip]="action?.data" matTooltipClass="comment-tooltip">
+    <div class="label screenshot" [matTooltip]="action?.data" matTooltipClass="comment-tooltip">
       <mat-icon>comment</mat-icon>
       <span class="v-align-middle">{{ 'mmn.spy-http.actions.type.comment' | translate }}</span>
     </div>
-    <div fxFlex="50%"></div>
   }
 
   <!-- début du test (export Playwright) -->
   @if (action.actionType === 'TEST_START') {
     <!-- explication au survol : affichée en ligne, elle empiétait sur les boutons d'action -->
-    <div fxFlex="15%" class="label testStart" [matTooltip]="'mmn.spy-http.actions.test-start.hint' | translate">
+    <div class="label testStart" [matTooltip]="'mmn.spy-http.actions.test-start.hint' | translate">
       <mat-icon class="v-align-middle">flag</mat-icon>
       <span class="v-align-middle">{{ 'mmn.spy-http.actions.type.test-start' | translate }}</span>
     </div>
-    <div fxFlex="50%"></div>
   }
 
   <!-- vérification -->
   @if (action.actionType === 'ASSERTION') {
     <div
-      fxFlex="15%"
       class="label assertion"
       [matTooltip]="action.userAction?.type === 'assertVisible' ? ('mmn.spy-http.actions.assertion.visible' | translate: { name: assertionSubject }) : ('mmn.spy-http.actions.assertion.text' | translate: { text: action.userAction?.value })"
     >
       <mat-icon class="v-align-middle">fact_check</mat-icon>
       <span class="v-align-middle">{{ 'mmn.spy-http.actions.type.assertion' | translate }}</span>
     </div>
-    <div fxFlex="50%"></div>
   }
 
   <!-- event -->
   @if (action.actionType === 'EVENT') {
-    <div fxFlex="15%" [className]="action?.userAction?.type === 'resize' ? 'label windowResize' : 'label actionType'">
-      <mat-icon>face</mat-icon>
-      <span class="v-align-middle">{{ action?.userAction?.type | lowercase }}</span>
-    </div>
-    <div fxFlex="50%" class="data">{{ action?.userAction?.value }}</div>
+    <div class="label">{{ eventKey ? (eventKey | translate) : action.userAction?.type }}</div>
+    <div class="data" [matTooltip]="eventDetail">{{ eventDetail }}</div>
   }
-  <div fxFlex class="actions">
+  <div class="actions">
     @if (action?.userAction?.type === 'click') {
-      <button mat-icon-button color="primary" (click)="previewAction()">
-        <mat-icon>remove_red_eye</mat-icon>
+      <button mat-icon-button color="primary" [attr.aria-label]="'mmn.ui.preview' | translate" (click)="previewAction()">
+        <mat-icon>visibility</mat-icon>
       </button>
     }
-    @if (action.actionType !== 'TEST_START') {
-      <button mat-icon-button color="primary" [matTooltip]="'mmn.spy-http.actions.test-start.set' | translate" (click)="markTestStart()">
-        <mat-icon>outlined_flag</mat-icon>
-      </button>
-    }
-    <button mat-icon-button color="primary" (click)="duplicateAction()">
-      <mat-icon>content_copy</mat-icon>
-    </button>
-    <button mat-icon-button color="primary" (click)="openJsonEditor()">
-      <mat-icon>edit</mat-icon>
-    </button>
-    <button mat-icon-button color="primary" (click)="deleteAction()">
-      <mat-icon>delete</mat-icon>
-    </button>
+    <button mat-icon-button [matMenuTriggerFor]="options" [attr.aria-label]="'mmn.ui.more' | translate"><mat-icon>more_horiz</mat-icon></button>
+    <mat-menu #options="matMenu">
+      @if (action.actionType !== 'TEST_START') {
+        <button mat-menu-item (click)="markTestStart()"><mat-icon>outlined_flag</mat-icon>{{ 'mmn.spy-http.actions.test-start.set' | translate }}</button>
+      }
+      <button mat-menu-item (click)="duplicateAction()"><mat-icon>content_copy</mat-icon>{{ 'mmn.ui.duplicate' | translate }}</button>
+      <button mat-menu-item (click)="openJsonEditor()"><mat-icon>edit</mat-icon>{{ 'mmn.ui.edit' | translate }}</button>
+      <button mat-menu-item class="menu-delete" (click)="deleteAction()"><mat-icon>delete</mat-icon>{{ 'mmn.spy-http.button.delete' | translate }}</button>
+    </mat-menu>
   </div>
 </div>

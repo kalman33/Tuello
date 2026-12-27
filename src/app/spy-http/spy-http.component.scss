@@ -1,7 +1,3 @@
-.-tab-icon {
-  margin-right: 8px;
-}
-
 .mat-mdc-tab-group {
   margin-top: 15px;
 }
@@ -148,34 +144,22 @@
 }
 
 mmn-action {
-  width: 100vh;
+  display: block;
+  width: 100%;
 }
 
 :host ::ng-deep cdk-virtual-scroll-viewport .cdk-virtual-scroll-content-wrapper {
   width: 100%;
 }
 
-.selected {
+mmn-action.selected {
   font-weight: bolder;
   background-color: linen;
 }
 
-.black-theme .selected {
+.black-theme mmn-action.selected {
   font-weight: bolder;
   background-color: #2b1f14;
-}
-
-.button-row {
-  padding-top: 15px;
-  padding-bottom: 15px;
-}
-
-.button-row button {
-  display: inline-flex;
-  align-items: center; /* Centre verticalement le texte et l'icône */
-  justify-content: center; /* Centre horizontalement le contenu */
-  margin-right: 20px;
-  line-height: 30px;
 }
 
 /* styles.css (ou votre fichier CSS local) */
@@ -208,7 +192,17 @@ mmn-spy-http .button-row {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 15px 0 0;
+  padding: 0;
+
+  #guide-spy-scenario {
+    margin-left: auto !important;
+  }
+  @media (max-width: 370px) {
+    gap: 4px;
+    button:not(.mat-mdc-icon-button) {
+      padding-inline: 8px !important;
+    }
+  }
 
   button {
     margin: 0 !important;
@@ -230,7 +224,6 @@ mmn-spy-http .button-row {
 
 /* Vitesse de rejeu : compactage des délais, proposé une fois l'enregistrement terminé */
 mmn-spy-http .compaction {
-  --mat-standard-button-toggle-height: 36px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -244,9 +237,43 @@ mmn-spy-http .compaction {
     font-size: 14px;
   }
 
-  .compaction-seconds {
-    margin-left: 4px;
-    font-size: 12px;
-    opacity: 0.7;
+  mat-form-field {
+    width: 156px;
+    margin-left: auto;
+  }
+}
+
+mmn-spy-http {
+  .container {
+    max-height: calc(100dvh - 76px);
+    overflow: auto;
+  }
+  .replay-list mat-list-item {
+    padding-inline: 4px;
+  }
+  mmn-action {
+    --animate-duration: 180ms;
+  }
+  .compaction {
+    padding-inline: 4px;
+  }
+  .tab-icon {
+    margin-right: 6px;
+  }
+
+  @media (max-width: 560px) {
+    .tab-icon {
+      display: none;
+    }
+    .mat-mdc-tab {
+      padding-inline: 5px;
+      min-width: 0;
+    }
+    .compaction-label {
+      font-size: 13px;
+    }
+    .compaction {
+      gap: 4px;
+    }
   }
 }

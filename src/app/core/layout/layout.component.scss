@@ -7,20 +7,16 @@
   display: none;
 }
 
-@keyframes gradient {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
+.navbar.mat-toolbar {
+  background: #123e50 !important;
+  height: 54px;
+  padding-inline: 12px;
+  color: white;
 }
 
 .navbar-brand {
-  text-decoration: none;
-  color: white;
-  padding: 10px 10px 0;
+  display: flex;
+  margin: 0 8px;
 }
 
 .navbar-container {
@@ -103,53 +99,29 @@ mat-sidenav {
   height: 5px;
 }
 
-a.mat-mdc-list-item {
-  height: 56px !important;
+.sidenav mat-nav-list a.mat-mdc-list-item {
+  height: 50px;
+  border-radius: 0 12px 12px 0;
 
-  &:hover {
-    background: rgba(0, 0, 0, 0.01) !important;
-
-    mat-icon {
-      transform: scale(1.2) rotate(90deg);
-      box-shadow:
-        10px 0 20px rgba(0, 0, 0, 0.19),
-        6px 0 6px rgba(0, 0, 0, 0.23);
-    }
-  }
-
-  .mdc-list-item__content span {
+  .mdc-list-item__primary-text {
     display: flex;
-    height: 56px;
     align-items: center;
+    gap: 14px;
+    font-size: 14px;
   }
 
-  mat-icon {
-    border-radius: 50%;
-    padding: 5px;
-    margin: 3px 15px;
-    box-shadow:
-      0 1px 3px rgba(0, 0, 0, 0.12),
-      0 1px 2px rgba(0, 0, 0, 0.24);
-    transition:
-      color 0.2s ease,
-      background-color 0.2s ease,
-      transform 0.3s ease;
+  mmn-tool-icon {
+    transition: transform 160ms ease;
   }
-
-  [mat-line] {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  &:hover mmn-tool-icon {
+    transform: translateX(2px);
   }
-}
-
-a.mdc-list-item {
-  padding-left: 0 !important;
-}
-
-mat-nav-list a.mat-mdc-list-item:hover span {
-  font-weight: bold !important;
-  color: #ffb61e;
+  &:hover {
+    background: var(--mmn-hover-bg);
+  }
+  &.selected {
+    box-shadow: inset 3px 0 #f99c23;
+  }
 }
 
 #push-bottom {
@@ -199,11 +171,16 @@ mat-nav-list a.mat-mdc-list-item:hover span {
 }
 
 .nav-icon {
-  width: 25px;
+  width: 24px;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  flex: none;
 
   &:after,
   &:before,
-  div {
+  span {
     background-color: #fff;
     border-radius: 3px;
     content: '';
@@ -220,52 +197,47 @@ mat-nav-list a.mat-mdc-list-item:hover span {
     &:after {
       transform: translateY(-7px) rotate(-135deg);
     }
-    div {
+    span {
       transform: scale(0);
     }
   }
 }
 
 .navbar-title {
-  flex: 1 1 auto;
+  flex: 1;
+  font:
+    700 20px system-ui,
+    sans-serif;
 }
 
-.navbar-spacer {
-  display: inline-block;
-  font-size: 24px;
-  font-weight: bolder;
-  font-family: system-ui;
-  letter-spacing: 0.3em;
-  border-right: 0.15em solid orange;
-  white-space: nowrap;
-  overflow: hidden;
-  width: max-content;
-  max-width: 0;
-  animation: blink-caret 0.75s step-end infinite;
-
-  &.typed {
-    animation:
-      typing 0.6s steps(6, end) forwards,
-      blink-caret 0.75s step-end infinite;
+@media (max-width: 430px) {
+  .navbar.mat-toolbar {
+    padding-inline: 8px;
+  }
+  .navbar .toolbar-action {
+    width: 34px;
+    padding: 5px;
+    --mat-icon-button-touch-target-size: 34px;
+  }
+  .navbar .toggle-slide {
+    padding-right: 4px;
+  }
+  .navbar-brand {
+    margin: 0 4px;
+  }
+  .navbar-brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .navbar-title {
+    font-size: 16px;
   }
 }
 
-@keyframes typing {
-  from {
-    max-width: 0;
-  }
-  to {
-    max-width: 200px;
-  }
-}
-
-@keyframes blink-caret {
-  from,
-  to {
-    border-color: transparent;
-  }
-  50% {
-    border-color: orange;
+@media (max-width: 324px) {
+  .navbar-title {
+    visibility: hidden;
+    min-width: 0;
   }
 }
 

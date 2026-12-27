@@ -1,17 +1,16 @@
+import { MatMenuModule } from '@angular/material/menu';
 import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormField, MatSuffix } from '@angular/material/form-field';
+import { MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
 import { Router } from '@angular/router';
-import { ExtendedModule } from '@ngbracket/ngx-layout/extended';
-import { FlexModule } from '@ngbracket/ngx-layout/flex';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { take } from 'rxjs';
 import { bodyConditionKey, bodyMatchWeight, mockDuplicateKey } from 'chrome/src/utils/bodyMatch';
@@ -39,7 +38,7 @@ const SAVE_DEBOUNCE_MS = 500;
   styleUrls: ['./recorder-http.component.scss'],
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlexModule, FormsModule, NgClass, ExtendedModule, MatButton, MatIcon, MatTooltip, MatSlideToggle, MatFormField, MatSuffix, MatSelect, MatOption, TranslatePipe]
+  imports: [MatMenuModule, FormsModule, NgClass, MatButton, MatIconButton, MatIcon, MatTooltip, MatSlideToggle, MatFormField, MatSelect, MatOption, TranslatePipe]
 })
 export class RecorderHttpComponent implements OnInit, OnDestroy {
   constructor(
@@ -69,6 +68,7 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
   private importMode: ImportMode = 'replace';
   private saveDebounceId: ReturnType<typeof setTimeout> | null = null;
   records;
+  showEmptyEditor = false;
 
   // Profils
   profiles: MockProfile[] = [];
@@ -453,6 +453,7 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
         try {
           await this.recorderService.reset();
           this.jsonEditorTree.update({ json: [] });
+          this.showEmptyEditor = false;
           this.records = [];
           this.detectDuplicates(this.records);
           this.ref.detectChanges();
@@ -888,6 +889,7 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
    * Charge les mocks d'un profil dans l'éditeur et synchronise le stockage.
    */
   private async applyProfile(profile: MockProfile): Promise<void> {
+    this.showEmptyEditor = false;
     this.records = profile.mocks || [];
     this.detectDuplicates(this.records);
     // Passer une copie du tableau pour forcer le re-render complet

@@ -291,7 +291,6 @@ export const GUIDE_TOURS: GuideTour[] = [
  * Fonctionnalités présentées dans le dialog de bienvenue
  */
 export interface WelcomeFeature {
-  icon: string;
   titleKey: string;
   descKey: string;
   route: string;
@@ -300,35 +299,30 @@ export interface WelcomeFeature {
 
 export const WELCOME_FEATURES: WelcomeFeature[] = [
   {
-    icon: 'http',
     titleKey: 'mmn.guide.welcome.feature.recorder',
     descKey: 'mmn.guide.welcome.feature.recorder.desc',
     route: '/recorder',
     tourId: 'recorder'
   },
   {
-    icon: 'play_circle',
     titleKey: 'mmn.guide.welcome.feature.spy',
     descKey: 'mmn.guide.welcome.feature.spy.desc',
     route: '/spy',
     tourId: 'spy'
   },
   {
-    icon: 'track_changes',
     titleKey: 'mmn.guide.welcome.feature.track',
     descKey: 'mmn.guide.welcome.feature.track.desc',
     route: '/track',
     tourId: 'track'
   },
   {
-    icon: 'search',
     titleKey: 'mmn.guide.welcome.feature.search',
     descKey: 'mmn.guide.welcome.feature.search.desc',
     route: '/search',
     tourId: 'search'
   },
   {
-    icon: 'data_object',
     titleKey: 'mmn.guide.welcome.feature.json',
     descKey: 'mmn.guide.welcome.feature.json.desc',
     route: '/json-formatter',

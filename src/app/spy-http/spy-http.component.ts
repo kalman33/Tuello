@@ -1,13 +1,13 @@
+import { MatMenuModule } from '@angular/material/menu';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ROUTE_ANIMATIONS_ELEMENTS } from '../core/animations/route.animations';
 
 import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
+import { MatOption, MatSelect } from '@angular/material/select';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
@@ -50,14 +50,15 @@ import { RecorderHistoryService } from './services/recorder-history.service';
   styleUrls: ['./spy-http.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MatMenuModule,
     FlexModule,
     FormsModule,
     NgClass,
     ExtendedModule,
     MatButton,
     MatIconButton,
-    MatButtonToggle,
-    MatButtonToggleGroup,
+    MatSelect,
+    MatOption,
     MatTooltip,
     MatIcon,
     MatTabGroup,
@@ -115,8 +116,6 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   private langChangeSubscription: Subscription;
 
   @ViewChild('fileInput') fileInput: ElementRef;
-  @ViewChild(CdkVirtualScrollViewport, { static: false })
-  viewport: CdkVirtualScrollViewport;
   @ViewChild('tabGrp', { static: false })
   tabGrp: MatTabGroup;
 
@@ -581,11 +580,6 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
       // on echange les delay
       if (this.actions[event.previousIndex] && this.actions[event.currentIndex]) {
         moveItemInArray(this.actions, event.previousIndex, event.currentIndex);
-        /**this.actions = [...this.actions];
-        this.changeDetectorRef.detectChanges();
-        this.viewport.setRenderedRange({ start: 0, end: this.viewport.getRenderedRange().end + 1 });
-        this.viewport.checkViewportSize();*/
-
         // on sauvegarde
         this.saveActionsOnLocalStorage();
       }
@@ -609,16 +603,10 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
    */
   duplicateAction(index: number) {
     const action = this.actions[index];
-    if (index >= 0) {
-      this.actions.splice(index + 1, 0, { ...action });
-      this.actions = [...this.actions];
-      // this.changeDetectorRef.detectChanges();
-      this.viewport.setRenderedRange({ start: 0, end: this.viewport.getRenderedRange().end + 1 });
-      this.viewport.checkViewportSize();
-
-      // on sauvegarde
-      this.saveActionsOnLocalStorage();
-    }
+    if (!action) return;
+    const copy = { ...action, id: crypto.randomUUID() };
+    this.actions = [...this.actions.slice(0, index + 1), copy, ...this.actions.slice(index + 1)];
+    this.saveActionsOnLocalStorage();
   }
 
   /**
