@@ -16,8 +16,10 @@ import { ExtendedModule } from '@ngbracket/ngx-layout/extended';
 import { FlexModule } from '@ngbracket/ngx-layout/flex';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { saveAs } from 'file-saver';
+import { take } from 'rxjs';
 import { ROUTE_ANIMATIONS_ELEMENTS } from '../core/animations/route.animations';
 import { CompressionService } from '../core/compression/compression.service';
+import { ConfirmDialogComponent } from '../core/confirmation-dialog/confirmation-dialog.component';
 import { formatDate } from '../core/utils/date-utils';
 import { TrackDetailComponent } from './detail/track-detail.component';
 import { Track } from './models/Track';
@@ -148,6 +150,18 @@ export class TrackComponent implements OnInit, OnDestroy {
    * Efface les enregistrements stockés dans le localstorage
    */
   effacerEnregistrements() {
+    this.dialog
+      .open(ConfirmDialogComponent, { width: '350px', data: { message: this.translate.instant('mmn.track.button.delete.message') } })
+      .afterClosed()
+      .pipe(take(1))
+      .subscribe((confirmed: boolean) => {
+        if (confirmed) {
+          this.clearTracks();
+        }
+      });
+  }
+
+  private clearTracks() {
     // Passe par le background, qui sérialise avec les ajouts en cours : sinon un
     // track en cours d'écriture ressuscitait la liste juste après l'effacement.
     chrome.runtime.sendMessage({ action: 'CLEAR_TRACKS' }, () => chrome.runtime.lastError);

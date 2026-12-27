@@ -1,4 +1,3 @@
-import { ToolIconComponent } from '../tool-icon.component';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { NgClass } from '@angular/common';
 import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
@@ -12,13 +11,14 @@ import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatTooltip } from '@angular/material/tooltip';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs/operators';
 import { ExtendedModule } from '@ngbracket/ngx-layout/extended';
 import { TranslatePipe } from '@ngx-translate/core';
+import { filter } from 'rxjs/operators';
 import { fadeInAnimation } from '../animations/fadeInAnimation';
 import { routeAnimations } from '../animations/route.animations';
 import { slideInMenuAnimation } from '../animations/slideInMenuAnimation';
 import { GuideTourService } from '../guide-tour/guide-tour.service';
+import { ToolIconComponent } from '../tool-icon.component';
 import { ChromeExtentionUtilsService } from '../utils/chrome-extention-utils.service';
 import { RateSupportComponent } from './rate-support/rate-support.component';
 

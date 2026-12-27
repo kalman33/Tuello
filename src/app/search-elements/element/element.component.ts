@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { FlexModule } from '@ngbracket/ngx-layout/flex';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DEFAULT_SEARCH_COLOR, getDisplayModeLabelKeys, SearchElement } from '../models/SearchElement';
 
@@ -10,7 +9,7 @@ import { DEFAULT_SEARCH_COLOR, getDisplayModeLabelKeys, SearchElement } from '..
   templateUrl: './element.component.html',
   styleUrls: ['./element.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlexModule, MatIconButton, MatIcon, TranslatePipe]
+  imports: [MatIconButton, MatIcon, TranslatePipe]
 })
 export class ElementComponent {
   @Input() element: SearchElement;

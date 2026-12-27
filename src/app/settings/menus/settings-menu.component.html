@@ -1,5 +1,5 @@
 <div class="icon-form-field mmn-field-row">
-  <mat-icon>{{ icons[index] }}</mat-icon>
+  <mmn-tool-icon [name]="icons[index]" />
   <div class="mmn-field">
     <label class="mmn-field-label" [for]="'menu-label-' + index">{{ defaultLabels[index] | translate }}</label>
     <mat-form-field subscriptSizing="dynamic">

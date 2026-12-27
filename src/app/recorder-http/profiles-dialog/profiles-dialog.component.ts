@@ -97,12 +97,15 @@ export class ProfilesDialogComponent implements OnInit {
     if (this.profiles.length <= 1) {
       return; // Ne pas supprimer le dernier profil
     }
+    // À lire avant loadProfiles(), qui remplace activeProfileId par le nouveau profil actif
+    const wasActive = profile.id === this.activeProfileId;
     await this.mockProfilesService.deleteProfile(profile.id);
     await this.loadProfiles();
 
-    // Si on a supprimé le profil actif, notifier le parent
-    if (profile.id === this.activeProfileId) {
-      this.dialogRef.close({ action: 'switch', profileId: this.profiles[0]?.id });
+    // Profil actif supprimé : le parent doit charger les mocks du nouveau, sinon l'éditeur
+    // garde ceux du profil supprimé et les écrit par-dessus à la modification suivante
+    if (wasActive) {
+      this.dialogRef.close({ action: 'switch', profileId: this.activeProfileId });
     }
   }
 

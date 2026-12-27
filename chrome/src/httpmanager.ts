@@ -64,6 +64,8 @@ interface ExtendedXMLHttpRequest extends XMLHttpRequest {
   xhrSync?: boolean;
   // Requête comptée dans inFlightRequestCount et pas encore terminée
   xhrInFlight?: boolean;
+  // Lectures de la réponse à faire en fin de requête (voir onXhrDone)
+  xhrDoneReaders?: Set<() => void>;
   // Réponse mockée programmée, pas encore délivrée (délai du mock)
   mockTimer?: ReturnType<typeof setTimeout>;
   interceptorManager?: InterceptorManager;
@@ -1394,6 +1396,28 @@ const decInFlightRequests = (): void => {
 // Surcharge XMLHttpRequest
 // ============================================================================
 
+/**
+ * Lit la réponse d'un XHR à la fin de la requête, une seule fois. Une page qui réutilise
+ * aussitôt le même objet rappelle open() depuis son propre écouteur, passé avant le nôtre :
+ * la réponse est alors déjà effacée au moment de la lire. open() fait donc la lecture lui-même.
+ */
+function onXhrDone(req: ExtendedXMLHttpRequest, read: () => void): void {
+  const readers = (req.xhrDoneReaders ??= new Set());
+  const readOnce = (): void => {
+    if (readers.delete(readOnce)) read();
+  };
+  readers.add(readOnce);
+  req.addEventListener('loadend', readOnce, { once: true });
+}
+
+/** Avant réutilisation : lit la réponse si elle est là, oublie les lectures d'une requête annulée */
+function flushXhrDoneReaders(req: ExtendedXMLHttpRequest): void {
+  if (req.readyState === XMLHttpRequest.DONE) {
+    req.xhrDoneReaders?.forEach((readOnce) => readOnce());
+  }
+  req.xhrDoneReaders?.clear();
+}
+
 function endXhrInFlight(this: ExtendedXMLHttpRequest): void {
   if (!this.xhrInFlight) return;
   this.xhrInFlight = false;
@@ -1417,6 +1441,7 @@ XMLHttpRequest.prototype.abort = function (this: ExtendedXMLHttpRequest): void {
 
 XMLHttpRequest.prototype.open = function (this: ExtendedXMLHttpRequest, method: string, url: string | URL, ...args: unknown[]): void {
   // Réutilisation du même XHR : la requête précédente, mockée ou non, est terminée
+  flushXhrDoneReaders(this);
   cancelPendingMockXhr(this);
   clearMockedXhr(this);
   endXhrInFlight.call(this);
@@ -1658,77 +1683,73 @@ intercepteurHTTPRecorder.interceptXHR = function (req: ExtendedXMLHttpRequest): 
 
   // Utiliser addEventListener au lieu de wrapper onreadystatechange
   // pour capturer les requêtes même quand l'app utilise addEventListener
-  req.addEventListener(
-    'loadend',
-    function () {
-      const url = req.responseURL;
-      if (!url || typeof url !== 'string') return;
+  onXhrDone(req, () => {
+    const url = req.responseURL;
+    if (!url || typeof url !== 'string') return;
 
-      if (isExcludedUrl(url)) {
-        logData(`- Capture auto HTTP - URL exclue, non enregistrée : ${url}`);
-        return;
-      }
+    if (isExcludedUrl(url)) {
+      logData(`- Capture auto HTTP - URL exclue, non enregistrée : ${url}`);
+      return;
+    }
 
-      const contentType = req.getResponseHeader('Content-Type');
-      if (isBinaryContentType(contentType)) {
-        logData(`- Capture auto HTTP - Réponse binaire ignorée (Content-Type : ${contentType}) pour ${url}`);
-        return;
-      }
+    const contentType = req.getResponseHeader('Content-Type');
+    if (isBinaryContentType(contentType)) {
+      logData(`- Capture auto HTTP - Réponse binaire ignorée (Content-Type : ${contentType}) pour ${url}`);
+      return;
+    }
 
-      try {
-        // tryParseJson ne lève jamais : un corps d'erreur non-JSON (page HTML, texte brut — très
-        // fréquent sur un 4xx/5xx) est quand même enregistré, avec le texte brut comme réponse,
-        // plutôt que d'être perdu silencieusement comme le faisait JSON.parse ici auparavant.
-        const response = readXhrResponse(req);
+    try {
+      // tryParseJson ne lève jamais : un corps d'erreur non-JSON (page HTML, texte brut — très
+      // fréquent sur un 4xx/5xx) est quand même enregistré, avec le texte brut comme réponse,
+      // plutôt que d'être perdu silencieusement comme le faisait JSON.parse ici auparavant.
+      const response = readXhrResponse(req);
 
-        // Capturer les headers de réponse (en conservant la casse originale)
-        const headers: Record<string, string> = {};
-        const allHeaders = req.getAllResponseHeaders();
-        if (allHeaders) {
-          allHeaders.split('\r\n').forEach((line) => {
-            const idx = line.indexOf(': ');
-            if (idx > 0) {
-              headers[line.substring(0, idx)] = line.substring(idx + 2);
-            }
-          });
-        }
-
-        const duration = typeof req.xhrStartTime === 'number' ? Math.round(performance.now() - req.xhrStartTime) : undefined;
-        const requestId = generateRequestId();
-
-        const message: HttpMessage = {
-          type: MESSAGE_TYPES.RECORD_HTTP,
-          url,
-          delay: 0,
-          response,
-          status: req.status,
-          method: req.xhrMethod || '',
-          duration,
-          timestamp: req.xhrStartTimestamp ?? Date.now(),
-          requestId,
-          body: parseRecordedBody(req.xhrBody),
-          hrefLocation: window.location.href,
-          frameLevel: FRAME_LEVEL,
-          headers,
-          requestHeaders: req.xhrRequestHeaders
-        };
-
-        if (dispatchRecordedMessage(message)) {
-          logData(`- Capture auto HTTP - RECORD_HTTP envoyé (XHR) pour ${requestId}, toggle actif : ${autoScreenshotOnHttpActivated}`);
-          if (autoScreenshotOnHttpActivated) {
-            startSettleWatch(requestId);
+      // Capturer les headers de réponse (en conservant la casse originale)
+      const headers: Record<string, string> = {};
+      const allHeaders = req.getAllResponseHeaders();
+      if (allHeaders) {
+        allHeaders.split('\r\n').forEach((line) => {
+          const idx = line.indexOf(': ');
+          if (idx > 0) {
+            headers[line.substring(0, idx)] = line.substring(idx + 2);
           }
-        } else {
-          logData(`- Capture auto HTTP - Enregistrement non activé, requête mise en file d'attente (${requestId}) pour ${url}`);
-        }
-      } catch {
-        // req.responseText (ou getAllResponseHeaders) peut lever une InvalidStateError quand
-        // responseType vaut 'blob'/'arraybuffer'/'document' : rien d'exploitable à enregistrer.
-        logData('- Capture auto HTTP - Problème non bloquant de lecture de la réponse pour l url : ' + url);
+        });
       }
-    },
-    { once: true }
-  );
+
+      const duration = typeof req.xhrStartTime === 'number' ? Math.round(performance.now() - req.xhrStartTime) : undefined;
+      const requestId = generateRequestId();
+
+      const message: HttpMessage = {
+        type: MESSAGE_TYPES.RECORD_HTTP,
+        url,
+        delay: 0,
+        response,
+        status: req.status,
+        method: req.xhrMethod || '',
+        duration,
+        timestamp: req.xhrStartTimestamp ?? Date.now(),
+        requestId,
+        body: parseRecordedBody(req.xhrBody),
+        hrefLocation: window.location.href,
+        frameLevel: FRAME_LEVEL,
+        headers,
+        requestHeaders: req.xhrRequestHeaders
+      };
+
+      if (dispatchRecordedMessage(message)) {
+        logData(`- Capture auto HTTP - RECORD_HTTP envoyé (XHR) pour ${requestId}, toggle actif : ${autoScreenshotOnHttpActivated}`);
+        if (autoScreenshotOnHttpActivated) {
+          startSettleWatch(requestId);
+        }
+      } else {
+        logData(`- Capture auto HTTP - Enregistrement non activé, requête mise en file d'attente (${requestId}) pour ${url}`);
+      }
+    } catch {
+      // req.responseText (ou getAllResponseHeaders) peut lever une InvalidStateError quand
+      // responseType vaut 'blob'/'arraybuffer'/'document' : rien d'exploitable à enregistrer.
+      logData('- Capture auto HTTP - Problème non bloquant de lecture de la réponse pour l url : ' + url);
+    }
+  });
 };
 
 intercepteurHTTPRecorder.interceptFetch = async function (response: Response, ...args: unknown[]): Promise<Response> {
@@ -1960,36 +1981,32 @@ intercepteurHTTPTags.interceptXHR = function (req: ExtendedXMLHttpRequest): void
   const self = this;
 
   // Utiliser addEventListener au lieu de wrapper onreadystatechange
-  req.addEventListener(
-    'loadend',
-    function () {
-      const url = req.responseURL;
-      if (url && typeof url === 'string' && !isExcludedUrl(url)) {
-        // Lire responseText lève une InvalidStateError quand responseType vaut
-        // 'blob'/'arraybuffer'/'document' : ces réponses ne nous intéressent pas.
-        let response: unknown;
-        try {
-          response = readXhrResponse(req);
-        } catch {
-          return;
-        }
-
-        const message: HttpMessage = {
-          type: MESSAGE_TYPES.ADD_HTTP_CALL_FOR_TAGS,
-          url,
-          response
-        };
-
-        if (self.userActivation) {
-          flushQueue(window.top, messageForHTTPTagsQueue);
-          sendMessage(window.top, message);
-        } else {
-          addToQueue(message, messageForHTTPTagsQueue);
-        }
+  onXhrDone(req, () => {
+    const url = req.responseURL;
+    if (url && typeof url === 'string' && !isExcludedUrl(url)) {
+      // Lire responseText lève une InvalidStateError quand responseType vaut
+      // 'blob'/'arraybuffer'/'document' : ces réponses ne nous intéressent pas.
+      let response: unknown;
+      try {
+        response = readXhrResponse(req);
+      } catch {
+        return;
       }
-    },
-    { once: true }
-  );
+
+      const message: HttpMessage = {
+        type: MESSAGE_TYPES.ADD_HTTP_CALL_FOR_TAGS,
+        url,
+        response
+      };
+
+      if (self.userActivation) {
+        flushQueue(window.top, messageForHTTPTagsQueue);
+        sendMessage(window.top, message);
+      } else {
+        addToQueue(message, messageForHTTPTagsQueue);
+      }
+    }
+  });
 };
 
 intercepteurHTTPTags.interceptFetch = async function (response: Response): Promise<Response> {

@@ -1,5 +1,5 @@
-<div fxLayout="row">
-  <div fxFlex="8%" class="label actionType">
+<div class="row">
+  <div class="type">
     @if (track.type === 'CLICK') {
       <mat-icon matTooltip="Click">ads_click</mat-icon>
     }
@@ -7,10 +7,10 @@
       <mat-icon matTooltip="PAGE">pageview</mat-icon>
     }
   </div>
-  <div fxFlex class="data">
+  <div class="data">
     {{ displayData }}
   </div>
-  <div fxFlex="8%" class="actions">
+  <div class="actions">
     <button mat-icon-button color="primary" (click)="previewTrack()">
       <mat-icon>remove_red_eye</mat-icon>
     </button>

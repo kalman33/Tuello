@@ -1,3 +1,4 @@
+import { mockDuplicateKey } from 'chrome/src/utils/bodyMatch';
 import JSON5 from 'json5';
 
 /** L'export en librairie écrit l'origine sous forme d'expression : window.location.origin + "/api" */
@@ -30,4 +31,35 @@ export function parseMocks(text: string): any[] {
     return data.filter((record) => !!record && typeof record === 'object');
   }
   throw failure;
+}
+
+/**
+ * Ajoute des mocks importés à la liste existante : un mock importé remplace celui de même
+ * clé, sans changer sa place. Entre doublons d'une même liste, le premier est gardé : c'est
+ * celui que httpmanager sert.
+ */
+export function mergeMocks(existing: any[], imported: any[]): any[] {
+  const firstByKey = (records: any[]) => {
+    const map = new Map<string, any>();
+    for (const record of records) {
+      if (record?.key && !map.has(mockDuplicateKey(record))) {
+        map.set(mockDuplicateKey(record), record);
+      }
+    }
+    return map;
+  };
+  return Array.from(new Map([...firstByKey(existing), ...firstByKey(imported)]).values());
+}
+
+/**
+ * Copie des mocks où la valeur placée à `path` est vidée, en gardant son type tableau ou objet.
+ */
+export function clearValueAt(records: any[], path: (string | number)[]): any[] {
+  const copy = structuredClone(records);
+  const parent = path.slice(0, -1).reduce((node: any, key) => node?.[key], copy);
+  const last = path[path.length - 1];
+  if (parent && typeof parent === 'object' && last in parent) {
+    parent[last] = Array.isArray(parent[last]) ? [] : {};
+  }
+  return copy;
 }

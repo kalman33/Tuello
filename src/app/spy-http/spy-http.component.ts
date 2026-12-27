@@ -23,7 +23,8 @@ import { MAC_MODIFIER_LABELS, MAC_MODIFIER_TITLES, resolvePlatform, TuelloPlatfo
 import { getKeyCode } from 'chrome/src/utils/utils';
 import { buildResizeOnCurrentScreen } from 'chrome/src/utils/windowPlacement';
 import { saveAs } from 'file-saver';
-import { Subscription, take } from 'rxjs';
+import { firstValueFrom, Subscription, take } from 'rxjs';
+import { ConfirmDialogComponent } from '../core/confirmation-dialog/confirmation-dialog.component';
 import { JsonViewerComponent } from '../core/json-viewer/json-viewer.component';
 import { Scenario } from '../core/scenarios/scenario.models';
 import { ScenarioStorageService } from '../core/scenarios/scenario-storage.service';
@@ -175,6 +176,9 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
       this.ngZone.run(() => {
         if (changes['uiPlayActivated']) {
           this.playing = !!changes['uiPlayActivated'].newValue;
+          if (!this.playing) {
+            this.playerService.pausedActionNumber = null;
+          }
         }
         if (changes['uiPlayDurationMs']) {
           this.playDurationMs = (changes['uiPlayDurationMs'].newValue as number) ?? null;
@@ -305,7 +309,7 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   /** Interrompt le rejeu en cours : le background arrête le player et remet la page en état */
   stopPlaying() {
     this.playing = false;
-    this.playerService.pausedActionNumber = 0;
+    this.playerService.pausedActionNumber = null;
     chrome.runtime.sendMessage(
       {
         action: 'STOP_PLAY_USER_ACTIONS'
@@ -342,6 +346,9 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   }
 
   async deleteRecords() {
+    if (!(await this.confirm('mmn.ui.clear.message'))) {
+      return;
+    }
     this.playerService.comparisonResults = null;
     this.clearPlayDuration();
     this.actions = [];
@@ -461,9 +468,17 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
   }
 
   async deleteScenario(scenario: Scenario) {
+    if (!(await this.confirm('mmn.spy-http.scenario.delete.message', { name: scenario.name }))) {
+      return;
+    }
     await this.scenarioStorageService.delete(scenario.id);
     // Les sites de la mosaïque qui pointaient dessus doivent perdre l'association
     await this.mosaicStorageService.removeScenarioReferences(scenario.id);
+  }
+
+  private async confirm(key: string, params?: Record<string, string>): Promise<boolean> {
+    const dialogRef = this.dialog.open(ConfirmDialogComponent, { width: '350px', data: { message: this.translate.instant(key, params) } });
+    return !!(await firstValueFrom(dialogRef.afterClosed()));
   }
 
   formatScenarioDate(timestamp: number): string {
@@ -483,6 +498,7 @@ export class SpyHttpComponent implements OnInit, OnDestroy {
     this.clearPlayDuration();
     this.spyActif = false;
     this.playing = true;
+    this.playerService.pausedActionNumber = null;
 
     // Avant tout message : la première page du rejeu doit trouver ces réponses en storage
     const httpRecords = await this.recorderHistoryService.preparePlayHttpRecords();

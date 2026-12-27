@@ -6,7 +6,8 @@ import { ComparisonResult } from '../models/ComparisonResult';
 })
 export class PlayerService {
   public comparisonResults: ComparisonResult[];
-  public pausedActionNumber = 0;
+  /** Action sur laquelle le rejeu est en pause, null hors pause */
+  public pausedActionNumber: number | null = null;
 
   constructor() {}
 }

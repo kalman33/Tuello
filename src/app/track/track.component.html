@@ -1,5 +1,6 @@
 <div class="container">
   <div fxFlex="99%">
+    <h1 class="tool-heading">{{ 'mmn.layout.trackResources' | translate }}</h1>
     <div class="button-row" fxLayout="row" fxLayoutAlign="start center" [ngClass]="routeAnimationsElements">
       <button mat-flat-button color="primary" (click)="save()">
         <mat-icon>save</mat-icon>
@@ -21,7 +22,7 @@
         </label>
         <mat-radio-group [(ngModel)]="trackDataDisplayType" aria-labelledby="track-data-display-type-label">
           <mat-radio-button value="querystring" [matTooltip]="'mmn.track.data.display.type.querystring.tooltip' | translate">Query string</mat-radio-button>
-          <mat-radio-button class="plm" value="body" [matTooltip]="'mmn.track.data.display.type.body.tooltip' | translate">Body</mat-radio-button>
+          <mat-radio-button value="body" [matTooltip]="'mmn.track.data.display.type.body.tooltip' | translate">Body</mat-radio-button>
         </mat-radio-group>
       </div>
     </div>

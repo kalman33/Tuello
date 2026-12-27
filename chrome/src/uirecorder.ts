@@ -255,10 +255,33 @@ function addListeners() {
   window.addEventListener('resize', resizeListener);
 }
 
+/** Clic sur un <label> : champ qui va recevoir le second clic, déclenché par le navigateur */
+let labelClick: { control: HTMLElement; x: number; y: number } | null = null;
+
+/**
+ * Le navigateur prolonge un clic sur un <label> par un clic sur son champ, aux mêmes
+ * coordonnées. Le rejeu du premier déclenche déjà le second : enregistrer les deux
+ * basculait deux fois une case à cocher, qui revenait à son état de départ.
+ */
+function isClickForwardedByLabel(e: MouseEvent): boolean {
+  const target = e.target as HTMLElement;
+  const forwarded = labelClick !== null && labelClick.control === target && labelClick.x === e.clientX && labelClick.y === e.clientY;
+  const control = target.closest?.('label')?.control;
+  labelClick = !forwarded && control && control !== target ? { control, x: e.clientX, y: e.clientY } : null;
+  return forwarded;
+}
+
 function listener(e) {
+  // Ordre important : le suivi des libellés doit voir passer tous les clics
+  if (e.type === 'click' && isClickForwardedByLabel(e)) {
+    return;
+  }
+  // Clic au clavier ou par script : sans coordonnées. Un vrai clic au bord de la page a
+  // lui aussi x ou y à 0, mais compte au moins un appui (detail).
+  const withoutPosition = e.type === 'click' && !e.detail && (e.x === 0 || e.y === 0);
   if (e.shiftKey && e.altKey) {
     recordImage(false);
-  } else if (e.x !== 0 && e.y !== 0) {
+  } else if (!withoutPosition) {
     const useraction = new UserAction(e);
     useraction.frame = frame;
     chrome.runtime.sendMessage(

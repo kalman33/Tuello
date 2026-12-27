@@ -9,7 +9,7 @@ Cela signifie que vous devez utiliser automatiquement les outils Context7 MCP po
 
 ## Aperçu du projet
 
-Tuello est une extension Chrome (Manifest v3) construite avec Angular 19. Elle permet d'intercepter/modifier les requêtes HTTP, d'enregistrer et rejouer les actions utilisateur avec comparaison visuelle, de suivre les éléments HTML et de formater le JSON.
+Tuello est une extension Chrome (Manifest v3) construite avec Angular 22. Elle permet d'intercepter/modifier les requêtes HTTP, d'enregistrer et rejouer les actions utilisateur avec comparaison visuelle, de suivre les éléments HTML et de formater le JSON.
 
 ## Commandes de build
 
@@ -47,6 +47,8 @@ Tous les composants utilisent l'API standalone avec des routes lazy-loaded :
 | `/track`             | Surlignage et suivi des éléments               |
 | `/search`            | Recherche d'éléments                           |
 | `/json-formatter`    | Formatage JSON                                 |
+| `/mosaic`            | Gestion de la mosaïque de sites                |
+| `/report`            | Rapport HTML de session                        |
 | `/settings`          | Configuration                                  |
 
 ### Répertoires clés

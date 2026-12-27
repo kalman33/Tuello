@@ -40,3 +40,7 @@
     height: 18px;
   }
 }
+
+:host-context(.black-theme) .highlight-warning {
+  color: #f3c97a;
+}

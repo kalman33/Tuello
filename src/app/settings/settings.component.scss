@@ -7,17 +7,15 @@
   box-sizing: border-box;
 }
 
-h1 {
-  margin: 0 0 20px 0;
-  text-transform: uppercase;
-}
-
 h2 {
   margin: 15px 0 10px 0;
   // text-transform: uppercase;
 }
 
 .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   padding-top: 15px;
   padding-bottom: 15px;
 }
@@ -25,7 +23,6 @@ h2 {
 .button-row button {
   display: inline-flex;
   line-height: 30px;
-  margin-right: 16px !important;
 }
 
 .group {
@@ -61,7 +58,7 @@ mat-icon {
 }
 
 .info-icon {
-  color: rgba(0, 0, 0, 0.4);
+  opacity: 0.6;
   font-size: 18px;
   cursor: help;
 }
@@ -92,7 +89,46 @@ mat-form-field {
   max-width: 100%;
 
   table {
-    min-width: 300px;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 8px;
+    text-align: left;
+  }
+
+  tr {
+    border-bottom: 1px solid var(--mmn-outline);
+  }
+
+  tfoot tr {
+    border-top: 2px solid var(--mmn-outline);
+    border-bottom: 0;
+    font-weight: bold;
+  }
+
+  .gain {
+    color: #4caf50;
+  }
+
+  .pending {
+    color: #ff9800;
+  }
+
+  .no-gain {
+    opacity: 0.7;
+  }
+
+  // Panneau latéral étroit : les quatre colonnes restent visibles
+  @media (max-width: 420px) {
+    font-size: 11px;
+
+    th,
+    td {
+      padding: 6px 3px;
+    }
   }
 }
 

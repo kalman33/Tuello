@@ -13,6 +13,11 @@ export interface CompressionStats {
   ratio: number;
 }
 
+export interface StorageStat extends CompressionStats {
+  currentSize: number;
+  isCompressed: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CompressionService {
   /**
@@ -139,8 +144,8 @@ export class CompressionService {
   /**
    * Obtient les statistiques de stockage pour toutes les clés compressées
    */
-  async getStorageStats(): Promise<Map<string, CompressionStats & { currentSize: number }>> {
-    const stats = new Map<string, CompressionStats & { currentSize: number }>();
+  async getStorageStats(): Promise<Map<string, StorageStat>> {
+    const stats = new Map<string, StorageStat>();
 
     return new Promise((resolve) => {
       chrome.storage.local.get(COMPRESSED_KEYS, (results) => {
@@ -157,6 +162,7 @@ export class CompressionService {
                 originalSize,
                 compressedSize: isCurrentlyCompressed ? currentSize : this.compress(decompressed).length * 2,
                 currentSize,
+                isCompressed: isCurrentlyCompressed,
                 ratio: originalSize > 0 ? Math.round((1 - currentSize / originalSize) * 100) : 0
               });
             } catch {

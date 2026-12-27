@@ -120,7 +120,7 @@
             @for (scenario of scenarios; track scenario.id) {
               <mat-list-item class="scenario-item">
                 <mat-icon matListItemIcon color="accent">bookmark</mat-icon>
-                <span matListItemTitle>{{ scenario.name }}</span>
+                <span matListItemTitle [title]="scenario.name">{{ scenario.name }}</span>
                 <span matListItemLine class="scenario-meta">
                   {{ formatScenarioDate(scenario.createdAt) }} &middot;
                   {{ 'mmn.spy-http.scenario.actions.count' | translate: { count: scenario.actions.length } }}

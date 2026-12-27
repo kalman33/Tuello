@@ -20,7 +20,7 @@ import { ConfirmDialogComponent } from '../core/confirmation-dialog/confirmation
 import { BodyConditionDialogComponent, BodyConditionDialogData, BodyConditionDialogMode, BodyConditionDialogResult } from './body-condition-dialog/body-condition-dialog.component';
 import { ExportComponent } from './export/export.component';
 import { ImportDialogComponent, ImportMode } from './import-dialog/import-dialog.component';
-import { parseMocks } from './import-dialog/parse-mocks';
+import { clearValueAt, mergeMocks, parseMocks } from './import-dialog/parse-mocks';
 import { MockProfile } from './models/mock-profile';
 import { ProfilesDialogComponent } from './profiles-dialog/profiles-dialog.component';
 import { TagElement } from './models/TagElement';
@@ -368,9 +368,8 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
               onClick: () => {
                 const json = (this.jsonEditorTree.get() as JSONContent).json;
                 if (json && Array.isArray(json)) {
-                  const target = json[path[0]][path[1]];
-                  json[path[0]][path[1]] = Array.isArray(target) ? [] : {};
-                  this.jsonEditorTree.update({ json: json });
+                  // `response` peut aussi être une clé imbriquée : seule la valeur visée est vidée
+                  this.jsonEditorTree.update({ json: clearValueAt(json, path) });
                   this.ref.detectChanges();
                   this.updateData();
                 }
@@ -765,26 +764,7 @@ export class RecorderHttpComponent implements OnInit, OnDestroy {
       const currentData = (this.jsonEditorTree.get() as JSONContent).json;
       const existingRecords: any[] = Array.isArray(currentData) ? currentData : [];
 
-      // Créer un Map avec les enregistrements existants (clé = méthode + key + condition sur
-      // le body, pour qu'un GET et un POST, ou deux POST conditionnels, partageant la même
-      // URL ne s'écrasent pas mutuellement)
-      const mergeKey = mockDuplicateKey;
-      const recordsMap = new Map<string, any>();
-      for (const record of existingRecords) {
-        if (record.key) {
-          recordsMap.set(mergeKey(record), record);
-        }
-      }
-
-      // Ajouter/Remplacer avec les données importées
-      for (const record of importedData) {
-        if (record.key) {
-          recordsMap.set(mergeKey(record), record);
-        }
-      }
-
-      // Convertir le Map en tableau
-      dataToApply = Array.from(recordsMap.values());
+      dataToApply = mergeMocks(existingRecords, importedData);
     } else {
       // Mode remplacement : remplacer les données existantes
       dataToApply = importedData;

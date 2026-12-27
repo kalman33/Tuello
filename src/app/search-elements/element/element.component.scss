@@ -1,15 +1,17 @@
+.row,
 .actions {
-  text-align: left;
-}
-
-div {
-  font-size: 12px;
-  align-items: center;
   display: flex;
+  align-items: center;
 }
 
-div img {
-  margin-left: 20px;
+.row {
+  gap: 6px;
+  font-size: 12px;
+}
+
+// Largeur propre : la pastille recouvrait le texte dans un panneau étroit
+.actions {
+  flex: none;
 }
 
 mat-icon {
@@ -17,13 +19,22 @@ mat-icon {
 }
 
 .data {
-  margin-left: 5px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.name {
+  flex: 1 1 36%;
+}
+
+.display {
+  flex: 1 1 36%;
+}
+
 .type {
+  flex: 0 1 18%;
   opacity: 0.7;
 }
 

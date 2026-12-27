@@ -32,7 +32,7 @@
           <div class="category-icon-wrapper">
             <mat-icon class="category-icon">{{ dropTarget ? 'folder_open' : 'folder' }}</mat-icon>
           </div>
-          <span class="url-count">{{ urlCount }} items</span>
+          <span class="url-count">{{ 'mmn.mosaic.tile.count' | translate: { count: urlCount } }}</span>
         </div>
       }
     </div>

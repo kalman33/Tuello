@@ -1,7 +1,8 @@
 .editor-wrapper {
   display: flex;
   flex-direction: column;
-  height: 80vh;
+  // 44px : hauteur du titre
+  height: calc(80vh - 44px);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -28,6 +29,19 @@
   line-height: 30px;
 }
 
+// Panneau latéral étroit : les libellés passent avant les icônes
+@media (max-width: 420px) {
+  .button-row > button:not(.fullscreen-button) {
+    margin-right: 6px;
+    padding: 0 10px !important;
+    white-space: nowrap;
+
+    mat-icon {
+      display: none;
+    }
+  }
+}
+
 .button-row > .fullscreen-button {
   min-width: 40px;
   margin-left: auto;
@@ -45,6 +59,10 @@
 :host(.fullscreen) {
   position: fixed;
   inset: 0;
+
+  .tool-heading {
+    display: none;
+  }
 
   .container {
     display: flex;

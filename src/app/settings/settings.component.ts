@@ -40,6 +40,8 @@ export interface StorageStats {
   currentSize: string;
   ratio: number;
   isCompressed: boolean;
+  /** Déjà compressé, mais trop petit pour y gagner */
+  noGain: boolean;
 }
 
 @Component({
@@ -150,13 +152,14 @@ export class SettingsComponent implements OnInit {
           originalSize: this.compressionService.formatSize(stat.originalSize),
           currentSize: this.compressionService.formatSize(stat.currentSize),
           ratio: stat.ratio,
-          isCompressed: stat.ratio > 0
+          isCompressed: stat.isCompressed && stat.ratio > 0,
+          noGain: stat.isCompressed && stat.ratio <= 0
         });
       });
 
       this.totalOriginalSize = this.compressionService.formatSize(totalOriginal);
       this.totalCurrentSize = this.compressionService.formatSize(totalCurrent);
-      this.totalSaved = this.compressionService.formatSize(totalOriginal - totalCurrent);
+      this.totalSaved = this.compressionService.formatSize(Math.max(0, totalOriginal - totalCurrent));
       this.cdr.detectChanges();
     } catch (error) {
       console.error('Erreur chargement stats compression:', error);
@@ -328,9 +331,40 @@ export class SettingsComponent implements OnInit {
       .pipe(take(1))
       .subscribe((result) => {
         if (result) {
-          chrome.storage.local.clear();
+          this.eraseAll();
         }
       });
+  }
+
+  /**
+   * Efface tout le stockage et remet les pages ouvertes à zéro : elles continuaient sinon de
+   * servir les mocks supprimés, et le panneau d'afficher les données effacées.
+   */
+  private async eraseAll(): Promise<void> {
+    const send = (message: Record<string, unknown>) => new Promise<void>((resolve) => chrome.runtime.sendMessage(message, () => resolve(void chrome.runtime.lastError)));
+
+    // Arrêt des enregistrements d'abord : leurs écritures en attente recréeraient des données
+    chrome.runtime.sendMessage({ action: 'START_UI_RECORDER', value: false }, () => chrome.runtime.lastError);
+    chrome.runtime.sendMessage({ action: 'HTTP_RECORD_STATE', value: false }, () => chrome.runtime.lastError);
+    await Promise.all([send({ action: 'RECORD_USER_ACTION_DELETE' }), send({ action: 'CLEAR_HTTP_RECORDS' }), send({ action: 'CLEAR_TRACKS' })]);
+
+    await chrome.storage.local.clear();
+
+    for (const message of [
+      { action: 'updateIcon', value: 'tuello-32x32.png' },
+      { action: 'HTTP_MOCK_STATE', value: false },
+      { action: 'MMA_RECORDS_CHANGE' },
+      { action: 'MMA_TAGS_CHANGE' },
+      { action: 'TRACK_PLAY_STATE', value: false },
+      { action: 'MOUSE_COORDINATES', value: false },
+      { action: 'UPDATE_MENU' }
+    ]) {
+      chrome.runtime.sendMessage(message, () => chrome.runtime.lastError);
+    }
+
+    // Repartir d'un panneau neuf : ses services gardent les anciennes données en mémoire
+    const { isSidePanel, sidePanelTabId } = this.chromeExtentionUtilsService;
+    window.location.replace(chrome.runtime.getURL(isSidePanel ? `index.html?sidepanel=${sidePanelTabId}` : 'index.html'));
   }
 
   public onChange(fileList: any): void {

@@ -22,26 +22,26 @@
       (click)="helpAvailable && startHelpTour()"
       [matTooltip]="'mmn.guide.help.tooltip' | translate"
       [disabled]="!helpAvailable"
-      aria-label="Aide"
+      [attr.aria-label]="'mmn.guide.help.tooltip' | translate"
     >
       <mat-icon>help_outline</mat-icon>
     </button>
 
-    <button mat-icon-button color="basic" class="toolbar-action" (click)="openMosaic()" [matTooltip]="'mmn.layout.mosaic.tooltip' | translate" aria-label="Ouvrir la mosaïque">
+    <button mat-icon-button color="basic" class="toolbar-action" (click)="openMosaic()" [matTooltip]="'mmn.layout.mosaic.tooltip' | translate" [attr.aria-label]="'mmn.layout.mosaic.tooltip' | translate">
       <mat-icon>grid_view</mat-icon>
     </button>
 
     @if (!this.chromeExtentionUtilsService.devtoolsOpened && !this.chromeExtentionUtilsService.isStandaloneTab) {
       <!-- Le panneau latéral de Chrome gère lui-même son côté -->
       @if (!this.chromeExtentionUtilsService.isSidePanel) {
-        <button mat-icon-button color="basic" class="toolbar-action" (click)="toggleDockPosition()" [matTooltip]="'mmn.layout.dock.tooltip' | translate" aria-label="Changer position">
+        <button mat-icon-button color="basic" class="toolbar-action" (click)="toggleDockPosition()" [matTooltip]="'mmn.layout.dock.tooltip' | translate" [attr.aria-label]="'mmn.layout.dock.tooltip' | translate">
           <mat-icon>{{ dockedLeft ? 'chevron_right' : 'chevron_left' }}</mat-icon>
         </button>
       }
-      <button class="toolbar-action" mat-icon-button color="basic" (click)="close()" aria-label="Fermer"><mat-icon>close</mat-icon></button>
+      <button class="toolbar-action" mat-icon-button color="basic" (click)="close()" [attr.aria-label]="'mmn.layout.close' | translate"><mat-icon>close</mat-icon></button>
     }
     @if (this.chromeExtentionUtilsService.isStandaloneTab) {
-      <button class="toolbar-action" mat-icon-button color="basic" (click)="close()" [matTooltip]="'mmn.layout.close.tooltip' | translate" aria-label="Fermer l'onglet"><mat-icon>close</mat-icon></button>
+      <button class="toolbar-action" mat-icon-button color="basic" (click)="close()" [matTooltip]="'mmn.layout.close.tooltip' | translate" [attr.aria-label]="'mmn.layout.close.tooltip' | translate"><mat-icon>close</mat-icon></button>
     }
   </mat-toolbar>
 

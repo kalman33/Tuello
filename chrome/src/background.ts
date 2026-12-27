@@ -506,12 +506,13 @@ async function init() {
 
 // listerner pour le pause et le resume du recorder (les commandes sont déclarées dans le manifest)
 chrome.commands.onCommand.addListener((command) => {
+  // Hors rejeu, ces raccourcis n'ont rien à piloter : ils masquaient ou ouvraient le panneau
+  if (player === null) {
+    return;
+  }
   switch (command) {
     case 'PAUSE':
-      let pausedActionNumber;
-      if (player !== null) {
-        pausedActionNumber = player.launchAction('PAUSE');
-      }
+      const pausedActionNumber = player.launchAction('PAUSE');
       // message au content script : currentWindow, sinon en multi-fenêtres tabs[0]
       // pouvait être l'onglet actif d'une autre fenêtre
       chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {

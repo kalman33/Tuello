@@ -1,15 +1,14 @@
-.actions {
-  text-align: right;
-}
-
-div {
-  font-size: 12px;
-  align-items: center;
+.row {
   display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
 }
 
-div img {
-  margin-left: 20px;
+.type,
+.actions {
+  display: flex;
+  flex: none;
 }
 
 mat-icon {
@@ -17,7 +16,8 @@ mat-icon {
 }
 
 .data {
-  marging-left: 5px;
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
