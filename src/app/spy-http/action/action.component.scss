@@ -36,7 +36,18 @@
   height: 18px;
   font-size: 18px;
 }
+// Badge « capture annotée » à côté de la vignette : dessous, il déborderait de la ligne
+.thumbnail {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
 .annotated {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
   color: #e02424;
 }
 .delay {
