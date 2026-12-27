@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.51.0] - 2026-12-27
+
+    - Interface : navigation, mocks HTTP et rejeu modernisés
+    - Mocks HTTP : streaming, annulation et réutilisation des requêtes ; profils conservés au changement
+    - Spy : enregistrement conservé après la mise en veille, rejeu fiabilisé
+    - Corrections de bugs et d'affichage
+
 ## [1.2.50.0] - 2026-12-20
 
     - Formulaires : mémorisation (Alt+Maj+E) et remplissage (Alt+Maj+F) par URL
