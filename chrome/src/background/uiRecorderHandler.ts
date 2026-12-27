@@ -313,16 +313,8 @@ async function optimizeScreenshot(dataUrl: string, maxWidthPx = 1280): Promise<s
   }
 }
 
-/**
- * Capture une miniature de l'onglet (navigation, ou appel HTTP stabilisé). Un échec ne doit
- * jamais empêcher l'ajout/la mise à jour de l'entrée elle-même. Attend la réponse du `HIDE`
- * (qui renvoie aussi la géométrie de défilement/viewport, nécessaire pour replacer un repère
- * de clic sur l'image) avant de capturer, plutôt que de les lancer en parallèle.
- */
-/** Si la page navigue juste entre l'envoi de HIDE et sa réponse, le content script d'origine
- * peut être détruit sans jamais répondre : sans ce filet, la capture resterait bloquée
- * indéfiniment. Au-delà, on tente quand même la capture (sans géométrie pour le repère). */
-const HIDE_RESPONSE_TIMEOUT_MS = 1000;
+/** Une navigation peut détruire le script de contenu en pleine préparation. */
+const PREPARE_CAPTURE_TIMEOUT_MS = 1000;
 
 /** `chrome.tabs.captureVisibleTab` peut échouer pour une raison transitoire (limite de
  * fréquence Chrome, onglet momentanément pas au premier plan...) — souvent justement au moment
@@ -353,30 +345,28 @@ export async function captureVisibleTabWithRetry(tabId: number, attempt = 1): Pr
   });
 }
 
-function captureTabThumbnail(tabId: number): Promise<TabCapture> {
-  return new Promise((resolve) => {
-    let settled = false;
-
-    const proceedToCapture = (geometry?: Partial<TabCapture>) => {
-      if (settled) return;
-      settled = true;
-      captureVisibleTabWithRetry(tabId).then(async (rawImgData) => {
-        chrome.tabs.sendMessage(tabId, { action: 'SHOW' }, { frameId: 0 }, () => {});
-        if (!rawImgData) {
-          resolve({});
-          return;
-        }
-        const imgData = await optimizeScreenshot(rawImgData);
-        resolve({ imgData, ...geometry });
-      });
-    };
-
-    const hideTimeout = setTimeout(() => proceedToCapture(), HIDE_RESPONSE_TIMEOUT_MS);
-    chrome.tabs.sendMessage(tabId, { action: 'HIDE' }, { frameId: 0 }, (geometry) => {
-      clearTimeout(hideTimeout);
-      proceedToCapture(geometry);
+/** Même masquage pour le raccourci (y compris depuis une iframe), les clics,
+ * les navigations et les réponses HTTP. Seules les miniatures sont recompressées. */
+async function captureReportImage(tabId: number): Promise<TabCapture> {
+  const geometry = await new Promise<Partial<TabCapture>>((resolve) => {
+    const timeout = setTimeout(() => resolve({}), PREPARE_CAPTURE_TIMEOUT_MS);
+    chrome.tabs.sendMessage(tabId, { action: 'PREPARE_REPORT_CAPTURE' }, { frameId: 0 }, (result) => {
+      clearTimeout(timeout);
+      resolve(chrome.runtime.lastError ? {} : result);
     });
   });
+  try {
+    const imgData = await captureVisibleTabWithRetry(tabId);
+    return { imgData, ...geometry };
+  } finally {
+    chrome.tabs.sendMessage(tabId, { action: 'FINISH_REPORT_CAPTURE' }, { frameId: 0 }, () => chrome.runtime.lastError);
+  }
+}
+
+async function captureTabThumbnail(tabId: number): Promise<TabCapture> {
+  const capture = await captureReportImage(tabId);
+  if (capture.imgData) capture.imgData = await optimizeScreenshot(capture.imgData);
+  return capture;
 }
 
 /**
@@ -454,7 +444,7 @@ const PENDING_BEFORE_CAPTURE_MAX_AGE_MS = 2000;
  * capture au moment du `click` était trop tard : notre listener de clic (même en phase capture)
  * s'exécute de façon synchrone dans le même tour de boucle d'événements que les gestionnaires de
  * la page, mais `chrome.tabs.captureVisibleTab` est asynchrone — par le temps qu'il s'exécute
- * réellement, la page a déjà fini de réagir. Démarrer le round-trip HIDE/capture/SHOW dès le
+ * réellement, la page a déjà fini de réagir. Démarrer le masquage et la capture dès le
  * `mousedown` (avant toute réaction de la page) est la seule façon d'obtenir une vraie image
  * "d'avant". Le résultat est consommé par `attachPendingBeforeCapture` une fois l'action
  * 'click' correspondante créée, quel que soit l'ordre d'arrivée des deux.
@@ -617,7 +607,7 @@ export async function addUserAction(userAction: IUserAction, tabId: number, fram
 }
 
 /** @param annotations tracés de l'utilisateur, gardés à côté de l'image : elle reste la référence des rejeux */
-export async function addScreenShot(tabId: number, isPopupVisible: boolean, annotations?: ScreenshotAnnotation[]): Promise<boolean> {
+export async function addScreenShot(tabId: number, annotations?: ScreenshotAnnotation[]): Promise<boolean> {
   const state = getState(tabId);
   await ensureRecord(state, tabId);
 
@@ -626,14 +616,7 @@ export async function addScreenShot(tabId: number, isPopupVisible: boolean, anno
     return false;
   }
 
-  if (isPopupVisible) {
-    chrome.tabs.sendMessage(tabId, { action: 'HIDE' }, { frameId: 0 }, () => chrome.runtime.lastError);
-  }
-  const imgData = await captureVisibleTabWithRetry(tabId);
-  if (isPopupVisible) {
-    // Y compris si la capture a échoué : le panneau restait sinon masqué
-    chrome.tabs.sendMessage(tabId, { action: 'SHOW' }, { frameId: 0 }, () => chrome.runtime.lastError);
-  }
+  const { imgData } = await captureReportImage(tabId);
   if (!imgData || !state.record) {
     return false;
   }

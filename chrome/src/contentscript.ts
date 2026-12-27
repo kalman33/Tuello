@@ -1,7 +1,7 @@
 import { IUserAction } from '../../src/app/spy-http/models/UserAction';
 import { applyRecordMenuState, handleRecordMenuEvent, launchUIRecorderHandler } from './uirecorder';
 import { setRecordMenuHiddenForCapture } from './utils/recordMenu';
-import { setAnnotatorHiddenForCapture } from './utils/screenshotAnnotator';
+import { isAnnotating, setAnnotatorHiddenForCapture } from './utils/screenshotAnnotator';
 import * as lightboxImg from './utils/imageviewer';
 import * as jsonViewer from './utils/jsonViewer';
 import { addMouseCoordinates, removeMouseCoordinates } from './utils/mouse';
@@ -738,6 +738,39 @@ function desactivate() {
 // Élément visé par le dernier clic droit : sert aux vérifications de l'export Playwright
 trackContextMenuTarget();
 
+// Une capture manuelle peut chevaucher une miniature HTTP. La dernière à finir
+// rétablit les calques, sans rouvrir le panneau fermé par l'utilisateur.
+let pendingCaptures = 0;
+let restorePanel: (() => void) | undefined;
+
+function prepareReportCapture(ready: () => void) {
+  pendingCaptures++;
+  const menuVisible = setRecordMenuHiddenForCapture(true);
+  setAnnotatorHiddenForCapture(true);
+  const panel = document.getElementById('iframeTuello');
+  if (panel && !restorePanel) {
+    const display = panel.style.display;
+    panel.style.display = 'none';
+    restorePanel = () => (panel.style.display = display);
+  }
+
+  // Ne pas retarder la capture au mousedown quand aucun calque n'est visible.
+  if (!menuVisible && !isAnnotating() && !show) {
+    ready();
+    return;
+  }
+  // Le changement de style n'est pas encore dans l'image composée par Chrome.
+  requestAnimationFrame(() => requestAnimationFrame(ready));
+}
+
+function finishReportCapture() {
+  if (!pendingCaptures || --pendingCaptures > 0) return;
+  restorePanel?.();
+  restorePanel = undefined;
+  setRecordMenuHiddenForCapture(false);
+  setAnnotatorHiddenForCapture(false);
+}
+
 // gestion de l'activation et la désactivation du devtools et du record ui
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message === 'JSON_VIEWER') {
@@ -838,13 +871,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       sendResponse();
       break;
+    case 'PREPARE_REPORT_CAPTURE':
+      prepareReportCapture(() => sendResponse({ scrollX: window.scrollX, scrollY: window.scrollY, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
+      return true;
+    case 'FINISH_REPORT_CAPTURE':
+      finishReportCapture();
+      sendResponse();
+      break;
     case 'HIDE':
       if (window.self === window.top) {
         const iframeHide = document.getElementById('iframeTuello');
         if (iframeHide) iframeHide.style.display = 'none';
-        // Menu d'actions et bandeaux de l'enregistrement : jamais sur une capture
-        setRecordMenuHiddenForCapture(true);
-        setAnnotatorHiddenForCapture(true);
         hideReplayLoader();
         show = false;
         setTimeout(() => {
@@ -870,8 +907,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         show = true;
         const iframeShow = document.getElementById('iframeTuello');
         if (iframeShow) iframeShow.style.display = '';
-        setRecordMenuHiddenForCapture(false);
-        setAnnotatorHiddenForCapture(false);
       }
       sendResponse();
       break;

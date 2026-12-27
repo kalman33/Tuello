@@ -1,5 +1,7 @@
 {
   "mmn.ui.custom": "Custom",
+  "mmn.ui.tools": "Tools",
+  "mmn.ui.workspace": "Workspace",
   "mmn.ui.more": "More actions",
   "mmn.ui.http": "HTTP mocks",
   "mmn.ui.replay": "Record and replay",

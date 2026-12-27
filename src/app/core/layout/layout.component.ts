@@ -11,7 +11,7 @@ import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/mat
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { ExtendedModule } from '@ngbracket/ngx-layout/extended';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -42,6 +42,7 @@ import { RateSupportComponent } from './rate-support/rate-support.component';
     MatNavList,
     MatListItem,
     RouterLink,
+    RouterLinkActive,
     MatLine,
     MatButton,
     MatSidenavContent,
@@ -53,7 +54,8 @@ import { RateSupportComponent } from './rate-support/rate-support.component';
 export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
   isOpen = false;
   activate = true;
-  selectedIndex = 0;
+  title = '';
+  titleAnimated = false;
   menuLabels: string[] = [];
   stateFadeAnimation = 'inactive';
   statesSlideInMenuAnimation = 'inactive';
@@ -75,12 +77,9 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    chrome.storage.local.get(['settings', 'selectedMenu', 'tuelloDockedLeft'], (results: Record<string, any>) => {
+    chrome.storage.local.get(['settings', 'tuelloDockedLeft'], (results: Record<string, any>) => {
       if (results['settings']) {
         this.menuLabels = results['settings'];
-      }
-      if (results['selectedMenu']) {
-        this.selectedIndex = results['selectedMenu'];
       }
       if (results['tuelloDockedLeft']) {
         this.dockedLeft = results['tuelloDockedLeft'];
@@ -138,6 +137,13 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
     });
   }
 
+  animationDone($event) {
+    if ($event.toState !== 'active') return;
+    this.title = 'TUELLO';
+    this.titleAnimated = true;
+    this.changeDetectorRef.detectChanges();
+  }
+
   toggleDesactivate(e) {
     if (this.activate) {
       chrome.storage.local.set({ disabled: true });
@@ -179,7 +185,7 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   openSideNav() {
-    chrome.storage.local.get(['settings', 'selectedMenu'], (results: Record<string, any>) => {
+    chrome.storage.local.get(['settings'], (results: Record<string, any>) => {
       if (results['settings']) {
         this.menuLabels = results['settings'];
       }
@@ -253,7 +259,7 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
 
   // Fonction pour gérer la sélection d'un élément
   selectMenuItem(index: number): void {
-    this.selectedIndex = index;
+    this.sidenav.close();
     chrome.storage.local.set({ selectedMenu: index });
   }
 

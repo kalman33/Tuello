@@ -2,7 +2,7 @@
  * Menu circulaire des actions d'enregistrement (⌥⇧M sur macOS, Alt+Maj+M ailleurs).
  *
  * Affiché uniquement dans la frame top-level : c'est elle que Tuello masque avant chaque
- * capture (message HIDE), et un seul menu doit exister quelle que soit la frame qui a reçu
+ * capture (message PREPARE_REPORT_CAPTURE), et un seul menu doit exister quelle que soit la frame qui a reçu
  * le raccourci. La logique d'enregistrement (ce que fait chaque action, le mode « armé »
  * partagé entre frames) vit dans uirecorder.ts : ce module ne gère que l'affichage et la
  * sélection.
@@ -52,7 +52,7 @@ const DEAD_ZONE = 34;
 /** Distance minimale entre le centre du menu et le bord de la fenêtre */
 const EDGE_MARGIN = 150;
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'];
-const KEY_EVENTS = ['keydown', 'keypress', 'keyup'];
+const KEY_EVENTS = ['keydown', 'keypress', 'keyup'] as const;
 
 const STYLE = `
 :host { all: initial; }
@@ -136,6 +136,8 @@ const STYLE = `
 }
 `;
 
+// La miniature de navigation peut démarrer avant la création du bandeau.
+let hiddenForCapture = false;
 let host: HTMLDivElement | null = null;
 let root: ShadowRoot | null = null;
 let container: HTMLDivElement | null = null;
@@ -178,7 +180,7 @@ function ensureHost(): boolean {
   style.setProperty('inset', '0', 'important');
   style.setProperty('z-index', '2147483647', 'important');
   style.setProperty('pointer-events', 'none', 'important');
-  style.setProperty('display', 'block', 'important');
+  style.setProperty('display', hiddenForCapture ? 'none' : 'block', 'important');
   root = host.attachShadow({ mode: 'open' });
   const styleEl = document.createElement('style');
   styleEl.textContent = STYLE;
@@ -533,10 +535,12 @@ export function showRecordMenuHint(html: string, durationMs: number): void {
 
 /**
  * Masque tout l'affichage (menu, bandeau) le temps d'une capture d'écran, sans fermer le
- * menu : appelé sur les messages HIDE / SHOW qui encadrent chaque capture.
+ * menu. Indique si une peinture est nécessaire avant la capture.
  */
-export function setRecordMenuHiddenForCapture(hidden: boolean): void {
-  host?.style.setProperty('visibility', hidden ? 'hidden' : 'visible', 'important');
+export function setRecordMenuHiddenForCapture(hidden: boolean): boolean {
+  hiddenForCapture = hidden;
+  host?.style.setProperty('display', hidden ? 'none' : 'block', 'important');
+  return menuOpen || !!armedNotice || !!hintNotice;
 }
 
 /** Fin d'enregistrement : plus aucune trace du menu dans la page */

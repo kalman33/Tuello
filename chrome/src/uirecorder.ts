@@ -17,7 +17,7 @@ import { addcss } from './utils/utils';
 import { addFrameOffsetListener, removeFrameOffsetListener, resolveTopPageCoordinates } from './utils/frameOffset';
 import { captureAssertion } from './utils/playwrightCapture';
 import { formatShortcut, getPlatform } from './utils/platform';
-import { destroyRecordMenu, handleRecordMenuKey, isRecordMenuOpen, openRecordMenu, RecordMenuActionId, RecordMenuItem, setRecordMenuArmedNotice, setRecordMenuHiddenForCapture, showRecordMenuHint } from './utils/recordMenu';
+import { destroyRecordMenu, handleRecordMenuKey, isRecordMenuOpen, openRecordMenu, RecordMenuActionId, RecordMenuItem, setRecordMenuArmedNotice, showRecordMenuHint } from './utils/recordMenu';
 import { destroyAnnotator, isAnnotating, openAnnotator } from './utils/screenshotAnnotator';
 
 interface KeyboardShortcut {
@@ -245,7 +245,7 @@ function addListeners() {
   document.addEventListener('click', labelListener, true);
   // En capture également : fait enregistrer l'action avant que la page ne traite le clic
   // (changement de DOM, navigation...). La capture "avant" elle-même démarre dès le mousedown
-  // (voir mousedownListener), pas ici : le round-trip HIDE/capture est asynchrone, donc même en
+  // (voir mousedownListener), pas ici : le masquage avant capture est asynchrone, donc même en
   // capture ce listener s'exécuterait toujours trop tard pour déclencher la capture lui-même.
   document.addEventListener('click', listener, true);
   document.addEventListener('scroll', listener);
@@ -360,23 +360,13 @@ function recordByLabel(target: HTMLElement) {
 
 /** @param annotations tracés à joindre à la capture, sans jamais y figurer */
 function takeScreenshot(annotations?: ScreenshotAnnotation[]) {
-  const isPopupVisible = document.getElementById('iframeTuello') && document.getElementById('iframeTuello').style.display !== 'none' ? true : false;
-  // L'astuce ou le bandeau du menu d'actions ne doivent pas figurer sur la capture
-  const isTop = window.self === window.top;
-  if (isTop) {
-    setRecordMenuHiddenForCapture(true);
-  }
   chrome.runtime.sendMessage(
     {
       action: 'SCREENSHOT_ACTION',
-      value: isPopupVisible,
       annotations
     },
     (added) => {
       void chrome.runtime.lastError;
-      if (isTop) {
-        setRecordMenuHiddenForCapture(false);
-      }
       lightbox.open(added ? { content: 'Capture OK', autocCloseMs: 800 } : { content: 'Capture KO', autocCloseMs: 2500 });
     }
   );
@@ -810,8 +800,7 @@ function mousedownListener(e) {
   }
 
   // Démarre la capture "avant" dès maintenant, avant que le click qui suit ne laisse la page
-  // réagir : attendre l'événement 'click' pour la déclencher était trop tard (round-trip HIDE/
-  // captureVisibleTab/SHOW asynchrone, cf. prepareClickScreenshot côté background).
+  // réagir : attendre l'événement 'click' pour la déclencher était trop tard (masquage et capture asynchrones, cf. prepareClickScreenshot côté background).
   //
   // e.pageX/e.pageY sont relatifs au document de CE frame : dans une iframe, ça ignore son
   // propre décalage dans la page hôte (header, menu...). La capture, elle, est un
