@@ -14,16 +14,7 @@
       <mat-slide-toggle [checked]="activate" class="toggle-slide darkMode" (change)="toggleDesactivate($event)"> </mat-slide-toggle>
     }
 
-    <button
-      mat-icon-button
-      [color]="helpAvailable ? 'basic' : ''"
-      class="toolbar-action"
-      [class.disabled-help]="!helpAvailable"
-      (click)="helpAvailable && startHelpTour()"
-      [matTooltip]="'mmn.guide.help.tooltip' | translate"
-      [disabled]="!helpAvailable"
-      [attr.aria-label]="'mmn.guide.help.tooltip' | translate"
-    >
+    <button mat-icon-button color="basic" class="toolbar-action" (click)="startHelpTour()" [matTooltip]="'mmn.guide.help.tooltip' | translate" [attr.aria-label]="'mmn.guide.help.tooltip' | translate">
       <mat-icon>help_outline</mat-icon>
     </button>
 

@@ -7,7 +7,7 @@
     </div>
 
     <!-- Quoi chercher -->
-    <div class="search-fields" fxLayout="row" fxLayoutAlign="start end">
+    <div id="guide-search-what" class="search-fields" fxLayout="row" fxLayoutAlign="start end">
       <div class="mmn-field search-type">
         <label class="mmn-field-label" id="search-type-label">{{ 'mmn.search.type' | translate }}</label>
         <mat-form-field subscriptSizing="dynamic">
@@ -18,7 +18,7 @@
           </mat-select>
         </mat-form-field>
       </div>
-      <div id="guide-search-input" class="mmn-field search-name">
+      <div class="mmn-field search-name">
         <label class="mmn-field-label" for="search-input">{{ 'mmn.search.input' | translate }}</label>
         <mat-form-field subscriptSizing="dynamic">
           <input id="search-input" [(ngModel)]="searchData" matInput [placeholder]="placeholder" (keyup.enter)="addElement()" />
@@ -27,7 +27,7 @@
     </div>
 
     <!-- Quoi afficher sur les éléments trouvés -->
-    <div class="search-fields" fxLayout="row" fxLayoutAlign="start end">
+    <div id="guide-search-display" class="search-fields" fxLayout="row" fxLayoutAlign="start end">
       <div class="mmn-field search-display">
         <label class="mmn-field-label" id="search-display-label">{{ 'mmn.search.display' | translate }}</label>
         <mat-form-field subscriptSizing="dynamic">

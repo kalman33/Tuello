@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+    - Visites guidées refaites pour la nouvelle interface : toutes les pages, choix de la visite à l'accueil et dans les paramètres
+
 ## [1.2.51.0] - 2026-12-27
 
     - Interface : navigation, mocks HTTP et rejeu modernisés

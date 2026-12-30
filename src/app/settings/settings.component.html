@@ -99,9 +99,8 @@
         <h2>{{ 'mmn.settings.guide.title' | translate }}</h2>
         <div class="icon-form-field">
           <mat-icon color="accent">help_outline</mat-icon>
-          <div>{{ 'mmn.settings.guide.reset' | translate }}</div>
-          <button mat-icon-button color="accent" (click)="resetGuide()" style="margin-left: auto">
-            <mat-icon>refresh</mat-icon>
+          <button mat-flat-button color="accent" (click)="openGuides()" style="color: white">
+            {{ 'mmn.settings.guide.open' | translate }}
           </button>
         </div>
         <h2>{{ 'mmn.settings.customize.menu.title' | translate }}</h2>

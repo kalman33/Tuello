@@ -1,0 +1,33 @@
+<!-- Bloque les clics sur la page pendant la visite -->
+<div class="blocker"></div>
+<div #spotlight class="spotlight empty"></div>
+
+<div #card class="card" role="dialog" aria-modal="true" aria-labelledby="guide-title" aria-describedby="guide-content" cdkTrapFocus cdkTrapFocusAutoCapture>
+  <div class="header">
+    <mmn-tool-icon [name]="tour().id" />
+    <span class="tour-name">{{ tour().labelKey | translate }}</span>
+    <span class="counter">{{ index() + 1 }} / {{ tour().steps.length }}</span>
+    <button mat-icon-button [attr.aria-label]="'mmn.guide.button.quit' | translate" (click)="closed.emit()"><mat-icon>close</mat-icon></button>
+  </div>
+  <div class="progress" aria-hidden="true">
+    @for (step of tour().steps; track step.key) {
+      <span [class.done]="$index <= index()"></span>
+    }
+  </div>
+
+  <div aria-live="polite">
+    <h2 id="guide-title">{{ textKey() + '.title' | translate }}</h2>
+    <p id="guide-content">{{ textKey() + '.content' | translate }}</p>
+  </div>
+
+  <div class="actions">
+    @if (isLast()) {
+      <button mat-button (click)="allTours.emit()">{{ 'mmn.guide.button.allTours' | translate }}</button>
+    }
+    <span class="spacer"></span>
+    @if (index() > 0) {
+      <button mat-button (click)="previous.emit()">{{ 'mmn.guide.button.previous' | translate }}</button>
+    }
+    <button #nextButton mat-flat-button color="primary" cdkFocusInitial (click)="next.emit()">{{ (isLast() ? 'mmn.guide.button.finish' : 'mmn.guide.button.next') | translate }}</button>
+  </div>
+</div>

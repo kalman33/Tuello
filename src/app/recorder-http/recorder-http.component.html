@@ -5,7 +5,7 @@
     <button mat-stroked-button (click)="selectFile()">{{ 'mmn.recorder-http.button.import' | translate }}</button>
     <input style="display: none" id="inputImport" #fileInput type="file" (change)="onChange($event)" accept=".json,.js" />
     <mat-form-field id="guide-recorder-profiles" class="profile-select mmn-field-control" subscriptSizing="dynamic">
-      <mat-select [aria-label]="'mmn.guide.recorder.step2.title' | translate" [value]="activeProfileId" (selectionChange)="onProfileChange($event.value)">
+      <mat-select [aria-label]="'mmn.recorder-http.profiles.title' | translate" [value]="activeProfileId" (selectionChange)="onProfileChange($event.value)">
         @for (profile of profiles; track profile.id) {
           <mat-option [value]="profile.id">{{ profile.name }}</mat-option>
         }
@@ -20,8 +20,8 @@
   <div class="recorder-tools">
     <mat-slide-toggle id="guide-recorder-mock" [(ngModel)]="httpMockActivated" (change)="toggleHttpMock()" [matTooltip]="'mmn.recorder-http.button.mock' | translate">Mocks</mat-slide-toggle>
     <mat-slide-toggle id="guide-recorder-record" [(ngModel)]="httpRecordActivated" (change)="toggleHttpRecord()" [matTooltip]="'mmn.recorder-http.button.record' | translate">{{ 'mmn.ui.capture' | translate }}</mat-slide-toggle>
-    <button mat-button class="tags-button" (click)="addTags()" [matTooltip]="'mmn.recorder-http.button.addTags.tooltip' | translate">{{ 'mmn.recorder-http.button.addTags' | translate }}</button>
-    <button mat-icon-button (click)="openSettings()" [attr.aria-label]="'mmn.recorder-http.button.settings' | translate"><mat-icon>settings</mat-icon></button>
+    <button id="guide-recorder-tags" mat-button class="tags-button" (click)="addTags()" [matTooltip]="'mmn.recorder-http.button.addTags.tooltip' | translate">{{ 'mmn.recorder-http.button.addTags' | translate }}</button>
+    <button id="guide-recorder-settings" mat-icon-button (click)="openSettings()" [attr.aria-label]="'mmn.recorder-http.button.settings' | translate"><mat-icon>settings</mat-icon></button>
   </div>
   <div id="guide-recorder-editor">
     @let empty = records?.length === 0 && !showEmptyEditor;

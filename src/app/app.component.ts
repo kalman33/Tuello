@@ -100,25 +100,9 @@ export class AppComponent implements OnInit, OnDestroy, AfterViewInit {
           this.router.navigateByUrl(route, { skipLocationChange: true });
         });
       }
-      // Initialisation du guide apres le chargement de la route
-      this.initGuide();
+      // Accueil à la première ouverture
+      this.ngZone.run(() => this.guideTourService.init());
     });
-  }
-
-  /**
-   * Initialise le guide interactif pour les nouveaux utilisateurs
-   */
-  private async initGuide(): Promise<void> {
-    await this.guideTourService.init();
-    const isFirstLaunch = await this.guideTourService.checkFirstLaunch();
-    if (isFirstLaunch) {
-      // Attendre un court instant pour que l'UI soit prete
-      setTimeout(() => {
-        this.ngZone.run(() => {
-          this.guideTourService.showWelcomeDialog();
-        });
-      }, 500);
-    }
   }
 
   ngOnInit(): void {

@@ -416,11 +416,8 @@ export class SettingsComponent implements OnInit {
     this.fileInput.nativeElement.click();
   }
 
-  /**
-   * Reactive le guide de bienvenue pour le prochain demarrage
-   */
-  async resetGuide(): Promise<void> {
-    await this.guideTourService.resetWelcome();
-    this.snackBar.open(this.translate.instant('mmn.settings.guide.reset.success'), '', { duration: 3000 });
+  /** Liste des visites guidées */
+  openGuides(): void {
+    this.guideTourService.openHub();
   }
 }

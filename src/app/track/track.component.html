@@ -26,7 +26,7 @@
         </mat-radio-group>
       </div>
     </div>
-    <div class="track-fields" fxLayout="row" fxLayoutAlign="start end">
+    <div id="guide-track-fields" class="track-fields" fxLayout="row" fxLayoutAlign="start end">
       <div id="guide-track-input" fxFlex="50%" class="mmn-field track-width">
         <label class="mmn-field-label" for="track-input">{{ 'mmn.track.input' | translate }}</label>
         <mat-form-field subscriptSizing="dynamic">
@@ -34,7 +34,7 @@
         </mat-form-field>
       </div>
 
-      <div fxFlex="49%" class="mmn-field track-width">
+      <div id="guide-track-display" fxFlex="49%" class="mmn-field track-width">
         <label class="mmn-field-label" for="track-data-display">{{ 'mmn.track.input.data.display' | translate }}</label>
         <mat-form-field subscriptSizing="dynamic">
           <input id="track-data-display" [(ngModel)]="trackDataDisplay" matInput placeholder="Ex. name or name, name1" />

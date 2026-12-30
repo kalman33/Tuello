@@ -7,12 +7,12 @@
     </div>
 
     @if (!hasData) {
-      <p class="report-empty">{{ 'mmn.report.empty.message' | translate }}</p>
+      <p id="guide-report-empty" class="report-empty">{{ 'mmn.report.empty.message' | translate }}</p>
     } @else {
       <h1 class="tool-heading">{{ 'mmn.report.title' | translate }}</h1>
       <p class="report-subtitle">{{ 'mmn.report.subtitle' | translate }}</p>
 
-      <ul class="report-summary">
+      <ul id="guide-report-summary" class="report-summary">
         <li>{{ 'mmn.report.summary.actions' | translate }} : {{ recorderHistoryService.record.actions?.length ?? 0 }}</li>
         <li>{{ 'mmn.report.summary.httpRequests' | translate }} : {{ recorderHistoryService.record.httpRecords?.length ?? 0 }}</li>
         <li>{{ 'mmn.report.summary.httpErrors' | translate }} : {{ httpErrorCount }}</li>
@@ -20,7 +20,7 @@
         <li>{{ 'mmn.report.summary.comparisonResults' | translate }} : {{ comparisonCount }}</li>
       </ul>
 
-      <div class="highlight-fields" fxLayout="row" fxLayoutAlign="start end" fxLayoutGap="12px">
+      <div id="guide-report-highlight" class="highlight-fields" fxLayout="row" fxLayoutAlign="start end" fxLayoutGap="12px">
         <div class="mmn-field highlight-source">
           <label class="mmn-field-label" id="highlight-source-label">{{ 'mmn.report.http.highlight.label' | translate }}</label>
           <mat-form-field subscriptSizing="dynamic">
@@ -46,7 +46,7 @@
         </p>
       }
 
-      <button mat-flat-button color="primary" [disabled]="generating" (click)="generateReport()">
+      <button id="guide-report-generate" mat-flat-button color="primary" [disabled]="generating" (click)="generateReport()">
         <mat-icon>code</mat-icon>
         {{ 'mmn.report.generate.button' | translate }}
       </button>

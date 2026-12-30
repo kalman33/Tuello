@@ -1,0 +1,93 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.hub-scene {
+  flex: none;
+  width: min(120px, 18vh);
+  margin-top: 16px;
+
+  @media (max-height: 550px) {
+    display: none;
+  }
+}
+
+/* Reçoit le focus à l'ouverture, pour les lecteurs d'écran */
+h1 {
+  outline: none;
+}
+
+.intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mmn-hover-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mmn-outline-hover);
+  }
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.name,
+.description {
+  display: block;
+  line-height: 1.35;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mmn-primary);
+}
+
+.description {
+  font-size: 13px;
+  color: var(--mmn-label);
+}
+
+.tour mat-icon {
+  flex: none;
+}
+
+.start {
+  color: var(--mmn-label);
+}
+
+.completed {
+  color: #2e8b57;
+}
+
+:host-context(body.black-theme) .completed {
+  color: #7fd0a3;
+}

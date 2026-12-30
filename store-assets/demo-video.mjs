@@ -869,7 +869,7 @@ try {
     (language) =>
       chrome.storage.local.set({
         language,
-        tuelloGuideTourState: { welcomeShown: true, neverShowAgain: true, completedTours: [], currentTour: null, currentStepIndex: 0 }
+        tuelloGuideTourState: { welcomeShown: true, completedTours: [] }
       }),
     lang
   );

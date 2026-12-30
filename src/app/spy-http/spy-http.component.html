@@ -8,7 +8,7 @@
       </button>
       <!-- Jouer et Arrêter occupent la même place : Arrêter tant qu'un enregistrement ou un rejeu est en cours -->
       @if (spyActif || playing) {
-        <button mat-flat-button color="primary" (click)="stop()">
+        <button id="guide-spy-stop" mat-flat-button color="primary" (click)="stop()">
           <mat-icon>stop</mat-icon>
           {{ 'mmn.spy-http.button.stop' | translate }}
         </button>

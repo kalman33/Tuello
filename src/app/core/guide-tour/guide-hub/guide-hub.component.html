@@ -1,0 +1,30 @@
+@if (data.welcome) {
+  <div class="tuello-scene hub-scene" aria-hidden="true"></div>
+}
+<h1 mat-dialog-title>{{ (data.welcome ? 'mmn.guide.welcome.title' : 'mmn.guide.hub.title') | translate }}</h1>
+
+<div mat-dialog-content>
+  <p class="intro">{{ (data.welcome ? 'mmn.guide.welcome.intro' : 'mmn.guide.hub.intro') | translate }}</p>
+  <ul>
+    @for (tour of tours; track tour.id) {
+      <li>
+        <button type="button" class="tour" [mat-dialog-close]="tour.id">
+          <mmn-tool-icon [name]="tour.id" />
+          <span class="text">
+            <span class="name">{{ tour.labelKey | translate }}</span>
+            <span class="description">{{ 'mmn.guide.' + tour.id + '.description' | translate }}</span>
+          </span>
+          @if (isCompleted(tour.id)) {
+            <mat-icon class="completed" role="img" aria-hidden="false" [attr.aria-label]="'mmn.guide.hub.completed' | translate">check_circle</mat-icon>
+          } @else {
+            <mat-icon class="start">chevron_right</mat-icon>
+          }
+        </button>
+      </li>
+    }
+  </ul>
+</div>
+
+<div mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>{{ (data.welcome ? 'mmn.guide.welcome.later' : 'mmn.layout.close') | translate }}</button>
+</div>

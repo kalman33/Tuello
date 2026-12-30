@@ -1,366 +1,200 @@
-import { Injectable, ApplicationRef, ComponentRef, createComponent, EnvironmentInjector } from '@angular/core';
+import { ApplicationRef, ComponentRef, EnvironmentInjector, Injectable, createComponent, inject, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
-import { BehaviorSubject, Observable } from 'rxjs';
-import { GuideTourState, GuideTour, GuideTourStep, GUIDE_TOURS, WelcomeDialogResult } from './guide-tour.models';
-import { WelcomeDialogComponent } from './welcome-dialog/welcome-dialog.component';
-import { GuideStepComponent } from './guide-step/guide-step.component';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter } from 'rxjs/operators';
+import { GuideHubComponent, GuideHubData } from './guide-hub/guide-hub.component';
+import { GuideOverlayComponent } from './guide-overlay/guide-overlay.component';
+import { GUIDE_TOURS, GuideStep, GuideTour, GuideTourState, tourForUrl } from './guide-tour.models';
 
-@Injectable({
-  providedIn: 'root'
-})
+const STORAGE_KEY = 'tuelloGuideTourState';
+/** La première étape peut attendre le chargement de la page */
+const PAGE_TIMEOUT_MS = 3000;
+const STEP_TIMEOUT_MS = 600;
+const TABS_SELECTOR = 'mat-sidenav-content mat-tab-group [role="tab"]';
+
+@Injectable({ providedIn: 'root' })
 export class GuideTourService {
-  private readonly STORAGE_KEY = 'tuelloGuideTourState';
+  private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
+  private readonly appRef = inject(ApplicationRef);
+  private readonly injector = inject(EnvironmentInjector);
 
-  private stateSubject = new BehaviorSubject<GuideTourState>(this.getDefaultState());
-  private currentTourSubject = new BehaviorSubject<GuideTour | null>(null);
-  private currentStepSubject = new BehaviorSubject<GuideTourStep | null>(null);
+  private readonly state = signal<GuideTourState>({ welcomeShown: false, completedTours: [] });
 
-  private guideStepRef: ComponentRef<GuideStepComponent> | null = null;
+  private tour: GuideTour | null = null;
+  private stepIndex = 0;
+  private overlay: ComponentRef<GuideOverlayComponent> | null = null;
+  /** Onglet affiché avant la visite, rétabli à la fin */
+  private initialTab = -1;
+  /** Change à chaque étape demandée : une attente devenue inutile s'abandonne */
+  private request = 0;
 
-  /** Observable de l'état du guide */
-  readonly state$: Observable<GuideTourState> = this.stateSubject.asObservable();
-  /** Observable du tour en cours */
-  readonly currentTour$: Observable<GuideTour | null> = this.currentTourSubject.asObservable();
-  /** Observable de l'étape courante */
-  readonly currentStep$: Observable<GuideTourStep | null> = this.currentStepSubject.asObservable();
-
-  constructor(
-    private dialog: MatDialog,
-    private router: Router,
-    private appRef: ApplicationRef,
-    private injector: EnvironmentInjector
-  ) {}
-
-  /**
-   * Initialise le service et charge l'état depuis le stockage
-   */
-  async init(): Promise<void> {
-    const state = await this.loadState();
-    this.stateSubject.next(state);
-  }
-
-  /**
-   * Vérifie si c'est le premier lancement de l'application
-   */
-  async checkFirstLaunch(): Promise<boolean> {
-    const state = await this.loadState();
-    return !state.welcomeShown && !state.neverShowAgain;
-  }
-
-  /**
-   * Affiche le dialog de bienvenue
-   */
-  async showWelcomeDialog(): Promise<void> {
-    const dialogRef = this.dialog.open(WelcomeDialogComponent, {
-      width: '380px',
-      maxWidth: '90vw',
-      maxHeight: '85vh',
-      disableClose: true,
-      panelClass: 'welcome-dialog-container'
+  constructor() {
+    // Une page ouverte pendant la visite (résultats de comparaison, clic sur un tag…) y met fin
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
+      if (this.tour && this.currentPath() !== this.tour.route) {
+        this.close(false);
+      }
     });
+  }
 
-    const result: WelcomeDialogResult = await dialogRef.afterClosed().toPromise();
+  /** Charge l'état enregistré, et accueille l'utilisateur à la première ouverture */
+  async init(): Promise<void> {
+    const stored = (await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY] as Partial<GuideTourState> | undefined;
+    this.state.set({ welcomeShown: !!stored?.welcomeShown, completedTours: stored?.completedTours ?? [] });
+    if (!this.state().welcomeShown) {
+      this.saveState({ welcomeShown: true });
+      this.openHub(true);
+    }
+  }
 
-    const state = this.stateSubject.value;
-    state.welcomeShown = true;
-    state.neverShowAgain = result?.neverShowAgain || false;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
-
-    if (result?.action === 'startTour') {
-      // Démarrer le tour après un délai pour laisser le dialog se fermer
-      setTimeout(async () => {
-        const currentRoute = this.router.url;
-        let tourId = this.getTourIdFromRoute(currentRoute);
-
-        // Si pas de tour disponible sur la page actuelle, naviguer vers Recorder
-        if (!tourId) {
-          await this.router.navigateByUrl('/recorder', { skipLocationChange: true });
-          tourId = 'recorder';
-          // Attendre que la navigation soit terminée
-          await this.delay(300);
+  /** Liste de toutes les visites */
+  openHub(welcome = false): void {
+    this.dialog
+      .open<GuideHubComponent, GuideHubData, string>(GuideHubComponent, {
+        width: '460px',
+        maxWidth: '92vw',
+        maxHeight: '92vh',
+        autoFocus: 'first-heading',
+        data: { welcome, completedTours: this.state().completedTours }
+      })
+      .afterClosed()
+      .subscribe((tourId) => {
+        if (tourId) {
+          this.startTour(tourId);
         }
-
-        await this.startTour(tourId);
-      }, 300);
-    }
+      });
   }
 
-  /**
-   * Délai utilitaire
-   */
-  private delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  /** Visite de la page affichée */
+  startCurrentTour(): void {
+    const tour = tourForUrl(this.router.url) ?? GUIDE_TOURS[0];
+    this.startTour(tour.id);
   }
 
-  /**
-   * Démarre un tour spécifique
-   */
   async startTour(tourId: string): Promise<void> {
-    const tour = GUIDE_TOURS.find((t) => t.id === tourId);
+    const tour = GUIDE_TOURS.find(({ id }) => id === tourId);
     if (!tour) {
-      console.warn(`Tour "${tourId}" non trouvé`);
       return;
     }
-
-    const state = this.stateSubject.value;
-    state.currentTour = tourId;
-    state.currentStepIndex = 0;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
-
-    this.currentTourSubject.next(tour);
-    this.showStep(tour.steps[0]);
+    this.close();
+    const request = this.request;
+    if (this.currentPath() !== tour.route) {
+      await this.router.navigateByUrl(tour.route, { skipLocationChange: true });
+      if (request !== this.request) {
+        return;
+      }
+    }
+    this.tour = tour;
+    this.initialTab = -1;
+    await this.showStep(0, PAGE_TIMEOUT_MS);
   }
 
-  /**
-   * Passe à l'étape suivante
-   */
-  async nextStep(): Promise<void> {
-    const state = this.stateSubject.value;
-    const tour = this.currentTourSubject.value;
-
-    if (!tour || state.currentTour !== tour.id) return;
-
-    const nextIndex = state.currentStepIndex + 1;
-
-    if (nextIndex >= tour.steps.length) {
-      await this.completeTour();
+  private async showStep(index: number, timeout = STEP_TIMEOUT_MS): Promise<void> {
+    const tour = this.tour;
+    const step = tour?.steps[index];
+    if (!step) {
       return;
     }
-
-    state.currentStepIndex = nextIndex;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
-
-    this.showStep(tour.steps[nextIndex]);
-  }
-
-  /**
-   * Retourne à l'étape précédente
-   */
-  async previousStep(): Promise<void> {
-    const state = this.stateSubject.value;
-    const tour = this.currentTourSubject.value;
-
-    if (!tour || state.currentTour !== tour.id) return;
-
-    const prevIndex = state.currentStepIndex - 1;
-
-    if (prevIndex < 0) return;
-
-    state.currentStepIndex = prevIndex;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
-
-    this.showStep(tour.steps[prevIndex]);
-  }
-
-  /**
-   * Saute le tour en cours
-   */
-  async skipTour(): Promise<void> {
-    this.hideStep();
-
-    const state = this.stateSubject.value;
-    state.currentTour = null;
-    state.currentStepIndex = 0;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
-
-    this.currentTourSubject.next(null);
-    this.currentStepSubject.next(null);
-  }
-
-  /**
-   * Marque le tour comme complété
-   */
-  async completeTour(): Promise<void> {
-    this.hideStep();
-
-    const state = this.stateSubject.value;
-    if (state.currentTour && !state.completedTours.includes(state.currentTour)) {
-      state.completedTours.push(state.currentTour);
+    const request = ++this.request;
+    this.stepIndex = index;
+    const target = await this.findTarget(step, timeout, () => request !== this.request);
+    if (request !== this.request) {
+      return;
     }
-    state.currentTour = null;
-    state.currentStepIndex = 0;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
+    // Au centre plutôt qu'à la place voulue s'il est trop haut : la carte a besoin d'espace autour de lui
+    target?.scrollIntoView({ block: target.offsetHeight > window.innerHeight / 2 ? 'nearest' : 'center' });
 
-    this.currentTourSubject.next(null);
-    this.currentStepSubject.next(null);
+    const overlay = this.overlay ?? this.createOverlay();
+    overlay.setInput('tour', tour);
+    overlay.setInput('index', index);
+    overlay.setInput('target', target);
   }
 
-  /**
-   * Réinitialise tous les tours (permet de les rejouer)
-   */
-  async resetAllTours(): Promise<void> {
-    const state = this.getDefaultState();
-    await this.saveState(state);
-    this.stateSubject.next(state);
+  private createOverlay(): ComponentRef<GuideOverlayComponent> {
+    const overlay = createComponent(GuideOverlayComponent, { environmentInjector: this.injector });
+    overlay.instance.next.subscribe(() => this.next());
+    overlay.instance.previous.subscribe(() => this.showStep(this.stepIndex - 1));
+    overlay.instance.closed.subscribe(() => this.close());
+    overlay.instance.allTours.subscribe(() => {
+      this.complete();
+      this.openHub();
+    });
+    this.appRef.attachView(overlay.hostView);
+    document.body.appendChild(overlay.location.nativeElement);
+    this.overlay = overlay;
+    return overlay;
   }
 
-  /**
-   * Réactive uniquement le dialog de bienvenue
-   */
-  async resetWelcome(): Promise<void> {
-    const state = this.stateSubject.value;
-    state.welcomeShown = false;
-    state.neverShowAgain = false;
-    await this.saveState(state);
-    this.stateSubject.next({ ...state });
+  private next(): void {
+    if (this.tour && this.stepIndex >= this.tour.steps.length - 1) {
+      this.complete();
+    } else {
+      this.showStep(this.stepIndex + 1);
+    }
   }
 
-  /**
-   * Vérifie si un tour a été complété
-   */
-  isTourCompleted(tourId: string): boolean {
-    return this.stateSubject.value.completedTours.includes(tourId);
+  private complete(): void {
+    const completedTours = this.state().completedTours;
+    if (this.tour && !completedTours.includes(this.tour.id)) {
+      this.saveState({ completedTours: [...completedTours, this.tour.id] });
+    }
+    this.close();
   }
 
-  /**
-   * Vérifie si un tour est en cours
-   */
-  isTourActive(): boolean {
-    return this.stateSubject.value.currentTour !== null;
+  /** @param restoreTab faux si la page visitée n'est plus affichée */
+  private close(restoreTab = true): void {
+    this.request++;
+    if (this.tour && restoreTab && this.initialTab >= 0) {
+      this.selectTab(this.initialTab);
+    }
+    this.initialTab = -1;
+    this.tour = null;
+    this.overlay?.destroy();
+    this.overlay = null;
   }
 
-  /**
-   * Obtient le tour correspondant à une route
-   */
-  getTourIdFromRoute(route: string): string | null {
-    if (route.includes('/recorder') || route === '/') {
-      return 'recorder';
-    } else if (route.includes('/spy')) {
-      return 'spy';
-    } else if (route.includes('/track')) {
-      return 'track';
-    } else if (route.includes('/search')) {
-      return 'search';
-    } else if (route.includes('/json-formatter')) {
-      return 'json';
-    } else if (route.includes('/mosaic')) {
-      return 'mosaic';
+  /** Ouvre l'onglet de l'étape, puis attend son élément ; null s'il n'est pas affiché dans l'état actuel de la page */
+  private async findTarget(step: GuideStep, timeout: number, cancelled: () => boolean): Promise<HTMLElement | null> {
+    const deadline = Date.now() + timeout;
+    while (!cancelled()) {
+      if (step.tab === undefined || this.selectTab(step.tab)) {
+        for (const selector of step.targets) {
+          const visible = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((element) => element.offsetWidth > 0 && element.offsetHeight > 0);
+          if (visible) {
+            return visible;
+          }
+        }
+      }
+      if (Date.now() >= deadline) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
     return null;
   }
 
-  /**
-   * Affiche une étape du guide
-   */
-  private showStep(step: GuideTourStep): void {
-    this.hideStep();
-    this.currentStepSubject.next(step);
-
-    // Créer le composant d'étape dynamiquement
-    const tour = this.currentTourSubject.value;
-    if (!tour) return;
-
-    // Attendre que l'élément soit disponible avec retry
-    this.waitForElement(step.targetSelector, 10, 100).then((targetElement) => {
-      if (!targetElement) {
-        console.warn(`Élément cible "${step.targetSelector}" non trouvé après plusieurs tentatives`);
-        return;
-      }
-
-      // Créer le composant overlay
-      this.guideStepRef = createComponent(GuideStepComponent, {
-        environmentInjector: this.injector
-      });
-
-      // Configurer les inputs
-      this.guideStepRef.instance.step = step;
-      this.guideStepRef.instance.currentIndex = this.stateSubject.value.currentStepIndex;
-      this.guideStepRef.instance.totalSteps = tour.steps.length;
-      this.guideStepRef.instance.targetElement = targetElement as HTMLElement;
-
-      // Configurer les outputs
-      this.guideStepRef.instance.next.subscribe(() => this.nextStep());
-      this.guideStepRef.instance.previous.subscribe(() => this.previousStep());
-      this.guideStepRef.instance.skip.subscribe(() => this.skipTour());
-
-      // Attacher au DOM
-      this.appRef.attachView(this.guideStepRef.hostView);
-      document.body.appendChild(this.guideStepRef.location.nativeElement);
-    });
-  }
-
-  /**
-   * Attend qu'un élément soit disponible dans le DOM
-   */
-  private waitForElement(selector: string, maxRetries: number, intervalMs: number): Promise<Element | null> {
-    return new Promise((resolve) => {
-      let attempts = 0;
-
-      const check = () => {
-        const element = document.querySelector(selector);
-        if (element) {
-          resolve(element);
-          return;
-        }
-
-        attempts++;
-        if (attempts >= maxRetries) {
-          resolve(null);
-          return;
-        }
-
-        setTimeout(check, intervalMs);
-      };
-
-      // Premier essai après un court délai
-      setTimeout(check, 50);
-    });
-  }
-
-  /**
-   * Cache l'étape courante
-   */
-  private hideStep(): void {
-    if (this.guideStepRef) {
-      this.appRef.detachView(this.guideStepRef.hostView);
-      this.guideStepRef.destroy();
-      this.guideStepRef = null;
+  private selectTab(index: number): boolean {
+    const tabs = Array.from(document.querySelectorAll<HTMLElement>(TABS_SELECTOR));
+    if (!tabs[index]) {
+      return false;
     }
-
-    // Retirer la classe de surlignage de tous les éléments
-    document.querySelectorAll('.guide-highlighted').forEach((el) => {
-      el.classList.remove('guide-highlighted');
-    });
+    const selected = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+    if (this.initialTab < 0) {
+      this.initialTab = selected;
+    }
+    if (selected !== index) {
+      tabs[index].click();
+    }
+    return true;
   }
 
-  /**
-   * Charge l'état depuis chrome.storage.local
-   */
-  private loadState(): Promise<GuideTourState> {
-    return new Promise((resolve) => {
-      chrome.storage.local.get([this.STORAGE_KEY], (result) => {
-        const state = result[this.STORAGE_KEY] as GuideTourState;
-        resolve(state || this.getDefaultState());
-      });
-    });
+  private currentPath(): string {
+    return this.router.url.split(/[?#]/)[0];
   }
 
-  /**
-   * Sauvegarde l'état dans chrome.storage.local
-   */
-  private saveState(state: GuideTourState): Promise<void> {
-    return new Promise((resolve) => {
-      chrome.storage.local.set({ [this.STORAGE_KEY]: state }, () => resolve());
-    });
-  }
-
-  /**
-   * Retourne l'état par défaut
-   */
-  private getDefaultState(): GuideTourState {
-    return {
-      welcomeShown: false,
-      completedTours: [],
-      currentTour: null,
-      currentStepIndex: 0,
-      neverShowAgain: false
-    };
+  private saveState(changes: Partial<GuideTourState>): void {
+    this.state.update((state) => ({ ...state, ...changes }));
+    chrome.storage.local.set({ [STORAGE_KEY]: this.state() });
   }
 }

@@ -10,10 +10,9 @@ import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/mat
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatTooltip } from '@angular/material/tooltip';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ExtendedModule } from '@ngbracket/ngx-layout/extended';
 import { TranslatePipe } from '@ngx-translate/core';
-import { filter } from 'rxjs/operators';
 import { fadeInAnimation } from '../animations/fadeInAnimation';
 import { routeAnimations } from '../animations/route.animations';
 import { slideInMenuAnimation } from '../animations/slideInMenuAnimation';
@@ -60,7 +59,6 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
   stateFadeAnimation = 'inactive';
   statesSlideInMenuAnimation = 'inactive';
   dockedLeft = false;
-  helpAvailable = true;
   /** Panneau latéral sur une page sans content script vivant (ouverte avant un rechargement de l'extension) */
   reloadNeeded = false;
   private tabUpdatedListener: (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => void;
@@ -71,7 +69,6 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
     private changeDetectorRef: ChangeDetectorRef,
     private media: MediaMatcher,
     public chromeExtentionUtilsService: ChromeExtentionUtilsService,
-    private router: Router,
     private rateSupportSheet: MatBottomSheet,
     private guideTourService: GuideTourService
   ) {}
@@ -90,22 +87,6 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
     if (this.chromeExtentionUtilsService.isSidePanel) {
       this.watchContentScript();
     }
-
-    // Écouter les changements de route pour désactiver l'aide sur certaines pages
-    this.updateHelpAvailability(this.router.url);
-    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe((event: NavigationEnd) => {
-      this.updateHelpAvailability(event.url);
-      this.changeDetectorRef.detectChanges();
-    });
-  }
-
-  /**
-   * Met à jour la disponibilité de l'aide selon la route
-   */
-  private updateHelpAvailability(url: string): void {
-    // Pages sans guide interactif
-    const pagesWithoutHelp = ['/settings', '/report'];
-    this.helpAvailable = !pagesWithoutHelp.some((page) => url.startsWith(page));
   }
 
   ngAfterViewInit(): void {
@@ -271,21 +252,11 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
     this.rateSupportSheet.open(RateSupportComponent);
   }
 
-  /**
-   * Demarre le tour guide pour la section actuelle
-   */
+  /** Démarre la visite guidée de la page affichée */
   startHelpTour(): void {
-    // Fermer le sidenav
     this.sidenav.close();
     this.isOpen = false;
-
-    // Determiner le tour a lancer en fonction de la route actuelle
-    const currentRoute = this.router.url;
-    const tourId = this.guideTourService.getTourIdFromRoute(currentRoute);
-
-    if (tourId) {
-      this.guideTourService.startTour(tourId);
-    }
+    this.guideTourService.startCurrentTour();
   }
 
   /**
