@@ -249,7 +249,7 @@ export class LayoutComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   openRateSupport() {
-    this.rateSupportSheet.open(RateSupportComponent);
+    this.rateSupportSheet.open(RateSupportComponent, { autoFocus: 'first-heading' });
   }
 
   /** Démarre la visite guidée de la page affichée */

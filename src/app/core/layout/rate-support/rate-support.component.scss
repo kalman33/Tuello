@@ -1,139 +1,152 @@
+:host {
+  --rate-ink: #123d4f;
+  --rate-muted: #4d6873;
+  --rate-line: #c0cdd2;
+  --rate-panel: #f1f5f6;
+  --rate-panel-text: #3f5a65;
+  --rate-button: #1f586c;
+  --rate-button-text: #fff;
+  --rate-heart: #eb9b3b;
+}
+
+:host-context(body.black-theme) {
+  --rate-ink: #fff;
+  --rate-muted: #b9c6cc;
+  --rate-line: #56666e;
+  --rate-panel: #174759;
+  --rate-panel-text: #dce7eb;
+  --rate-button: #eb9b3b;
+  --rate-button-text: #0a2d3d;
+  --rate-heart: #0a2d3d;
+}
+
+// Le conteneur Material ajoute déjà 8px 16px : 20px au total
 .rate-support-container {
-  padding: 8px 16px 16px;
-  max-width: 400px;
-}
-
-.section {
-  margin-bottom: 20px;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px 0;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--text-primary, #333);
-
-  mat-icon {
-    color: #eb9b3b;
-    font-size: 20px;
-    width: 20px;
-    height: 20px;
-  }
-}
-
-.cards-container {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 20px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 4px;
+  color: var(--rate-ink);
 }
 
-.card {
+.header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #f8f9fa 0%, #fff 100%);
-  border: 1px solid #e9ecef;
-  text-decoration: none;
-  color: inherit;
-  transition: all 0.2s ease;
-  cursor: pointer;
-
-  &:hover {
-    transform: translateX(4px);
-    border-color: #eb9b3b;
-    box-shadow: 0 4px 12px rgba(235, 155, 59, 0.15);
-
-    .card-arrow {
-      opacity: 1;
-      transform: translateX(0);
-      color: #eb9b3b;
-    }
-
-    .card-icon {
-      transform: scale(1.05);
-    }
-  }
 }
 
-.card-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.2s ease;
-
-  &.github {
-    background: #24292e;
-    padding: 8px;
-
-    img {
-      width: 24px;
-      height: 24px;
-      filter: invert(1);
-    }
-  }
-
-  &.chrome {
-    background: #fff;
-    border: 1px solid #e9ecef;
-    padding: 6px;
-
-    img {
-      width: 28px;
-      height: 28px;
-    }
-  }
+.mascot {
+  flex: none;
+  width: 52px;
+  height: 52px;
 }
 
-.card-content {
+.title {
   flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 26px;
+  // Reçoit le focus à l'ouverture, pour les lecteurs d'écran
+  outline: none;
+}
+
+.close {
+  flex: none;
+  margin-right: -10px;
+  color: var(--rate-muted);
+}
+
+.rate-section {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
 }
 
-.card-title {
+.section-title {
+  margin: 0 0 2px;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-primary, #333);
+  line-height: 20px;
+  color: var(--rate-muted);
 }
 
-.card-subtitle {
-  font-size: 12px;
-  color: var(--text-secondary, #6c757d);
+.link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--rate-line);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--mmn-hover-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mmn-outline-hover);
+    outline-offset: 2px;
+  }
 }
 
-.card-arrow {
-  opacity: 0;
-  transform: translateX(-8px);
-  transition: all 0.2s ease;
-  color: #adb5bd;
-  font-size: 18px;
+// Logos en masque : ils prennent la couleur du texte dans les deux thèmes
+.brand {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+
+  &.chrome {
+    mask: url('/assets/img/chrome.svg') center / contain no-repeat;
+  }
+
+  &.github {
+    mask: url('/assets/img/github-mark.png') center / contain no-repeat;
+  }
+}
+
+.link-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.link-external {
+  flex: none;
   width: 18px;
   height: 18px;
+  font-size: 18px;
+  line-height: 18px;
+  color: var(--rate-muted);
 }
 
 .support-section {
-  padding-top: 16px;
-  border-top: 1px solid #e9ecef;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--rate-panel);
+}
+
+.support-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
 }
 
 .support-text {
-  margin: 0 0 16px 0;
-  font-size: 13px;
-  color: var(--text-secondary, #6c757d);
-  line-height: 1.5;
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--rate-panel-text);
 }
 
 .donate-button {
@@ -142,66 +155,31 @@
   justify-content: center;
   gap: 10px;
   width: 100%;
-  padding: 12px 20px;
-  border: none;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
   border-radius: 8px;
-  background: linear-gradient(135deg, #eb9b3b 0%, #eb9021 100%);
-  color: white;
-  font-size: 14px;
-  font-weight: 500;
+  background: var(--rate-button);
+  color: var(--rate-button-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
 
   mat-icon {
-    font-size: 20px;
     width: 20px;
     height: 20px;
+    font-size: 20px;
+    line-height: 20px;
+    color: var(--rate-heart);
   }
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(235, 155, 59, 0.35);
+    filter: brightness(1.1);
   }
 
-  &:active {
-    transform: translateY(0);
-  }
-}
-
-// Dark mode support (classe black-theme utilisée par ThemeService)
-:host-context(.black-theme) {
-  .section-title {
-    color: #e9ecef;
-  }
-
-  .card {
-    background: linear-gradient(135deg, #2d2d2d 0%, #1f1f1f 100%);
-    border-color: #404040;
-
-    &:hover {
-      border-color: #eb9b3b;
-      box-shadow: 0 4px 12px rgba(235, 155, 59, 0.25);
-    }
-  }
-
-  .card-icon.chrome {
-    background: #2d2d2d;
-    border-color: #404040;
-  }
-
-  .card-title {
-    color: #e9ecef;
-  }
-
-  .card-subtitle {
-    color: #adb5bd;
-  }
-
-  .support-section {
-    border-top-color: #404040;
-  }
-
-  .support-text {
-    color: #adb5bd;
+  &:focus-visible {
+    outline: 2px solid var(--rate-ink);
+    outline-offset: 2px;
   }
 }

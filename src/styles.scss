@@ -166,6 +166,11 @@ body.black-theme {
   --mmn-shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.65), 0 4px 10px rgba(0, 0, 0, 0.45);
 }
 
+/* Posé sur le conteneur : l'overlay porte aussi .black-theme, qui redéfinit le gris Material */
+body.black-theme .mat-bottom-sheet-container {
+  --mat-bottom-sheet-container-background-color: #24333b;
+}
+
 /* Tokens Material de couleur branchés sur nos variables.
    Sur body (et pas :root) pour que var(--mmn-*) soit résolu avec les valeurs du thème sombre,
    et body.black-theme pour l'emporter sur .black-theme (couleurs du thème sombre Material). */
